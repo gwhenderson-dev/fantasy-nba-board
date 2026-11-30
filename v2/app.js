@@ -1659,7 +1659,7 @@ function bindRecap() {
 }
 
 // ================================================================ WAIVERS
-const WV = {days: null, match: "all", rank: "proj", pos: "", avail: true, sort: null, dir: -1};
+const WV = {days: null, match: "all", rank: "proj", pos: "", avail: true, sort: null, dir: -1, ros: false};
 const B2B_KEY = "fnba.v2.b2blist";
 const addDays = (d, n) => {
   const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n);
@@ -1742,7 +1742,19 @@ function dayOptions() {
   return out;
 }
 const nbaGamesOn = (d) => Object.values(META.sched || {}).reduce((a, g) => a + g.filter((x) => x[0] === d).length, 0) / 2;
+// "Rest of season" (owner 11-30): every day from the first day offered through the end of the fantasy season
+// (the last matchup period's last day; games after the fantasy playoffs are worth nothing)
+function seasonEnd() {
+  try { const M = matchupPeriods(); if (M.length) return M[M.length - 1].end; } catch (e) { /* no league yet */ }
+  const W = META.weeks || [];
+  return W.length ? W[W.length - 1][2] : addDays(wvDay0(), 120);
+}
 function windowDays() {
+  if (WV.ros) {
+    const out = [], end = seasonEnd();
+    for (let d = wvDay0(); d <= end; d = addDays(d, 1)) out.push(d);
+    return out.length ? out : [wvDay0()];
+  }
   const opts = dayOptions(), ok = new Set(opts);
   let ds = (WV.days || []).filter((d) => ok.has(d));
   if (!ds.length) ds = [opts[0]];
@@ -1760,6 +1772,7 @@ const dShort = (d) => new Date(d + "T12:00:00").toLocaleDateString(undefined, {w
 function listWords(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
 function windowLabel() {
   const days = windowDays(), t = todayET();
+  if (WV.ros) return `for the rest of the season (through ${niceDay(days[days.length - 1])}, the end of your fantasy playoffs)`;
   const nm = (d) => (d === t ? "today" : d === addDays(t, 1) ? "tomorrow" : dShort(d) + " " + d.slice(5).replace("-", "/").replace(/^0/, ""));
   if (days.length === 1) return "on " + nm(days[0]);
   const all = WV.match === "all";
@@ -1769,7 +1782,7 @@ function windowLabel() {
 function renderDayChips() {
   const box = $("wv-days");
   if (!box) return;
-  const opts = dayOptions(), sel = new Set(windowDays()), t = todayET(), {nxt} = wvWeeks();
+  const opts = dayOptions(), sel = new Set(WV.ros ? [] : windowDays()), t = todayET(), {nxt} = wvWeeks();
   box.innerHTML = opts.map((d) => {
     const n = nbaGamesOn(d), shut = d === t && dayLocked(t);
     return (nxt && d === nxt[1] ? '<span class="wv-wk">next week</span>' : "") +
@@ -1777,7 +1790,8 @@ function renderDayChips() {
       `<b>${d === t ? "Today" : dShort(d)}</b><small>${d.slice(5).replace("-", "/")} · ${n}g</small></button>`;
   }).join("");
   document.querySelectorAll("#wv-match .chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.m === WV.match)));
-  $("wv-match").hidden = sel.size < 2;
+  $("wv-match").hidden = WV.ros || sel.size < 2;
+  document.querySelectorAll("#wv-quick .chip").forEach((c) => c.setAttribute("aria-pressed", String(c.dataset.q === "ros" && WV.ros)));
 }
 function streamRows() {
   const days = new Set(windowDays());
@@ -1787,14 +1801,15 @@ function streamRows() {
   const out = [];
   const skipped = [];
   PLAYERS.forEach((p) => {
-    if (isAbsent(p)) return;
+    let ret = null;                                  // rest of season: an absentee counts from his return
+    if (isAbsent(p)) { if (!WV.ros) return; ret = absWindow(p).ret; if (!ret) return; }
     const rostered = lg && lg.owner[p.id] != null;
     if (WV.avail && rostered) return;
     if (benched(p)) { if (fpg(p.s, p.bp) > 20) skipped.push(p); return; }
     if (WV.pos && !String(p.pos || "").split(/[,/ ]+/).includes(WV.pos)) return;
-    const sch = (META.sched[p.tm] || []).filter((g) => days.has(g[0]) && !outOn(p, g[0]));
+    const sch = (META.sched[p.tm] || []).filter((g) => days.has(g[0]) && !outOn(p, g[0]) && (!ret || g[0] >= ret));
     if (!sch.length) return;
-    if (WV.match === "all" && new Set(sch.map((g) => g[0])).size < days.size) return;   // must play every picked day
+    if (WV.match === "all" && !WV.ros && new Set(sch.map((g) => g[0])).size < days.size) return;   // must play every picked day
     const fp = fpg(p.s, p.bp);
     if (fp == null || fp <= 0) return;
     const fpd = fpgUnder(META.league, p.s, p.bp) || fp;
@@ -1836,14 +1851,18 @@ function streamRows() {
         (byWk[mon] = byWk[mon] || []).push({play: g.play, v: g.v, sd: sd * g.rf}); });
       proj = Object.values(byWk).reduce((a, gs) => a + lockV(gs), 0);
     }
+    // rest of season: over months he'll miss games we can't see yet -> his availability (share of his team's
+    // remaining games he plays; the same av as rest-of-season points elsewhere on the site)
+    const av = WV.ros ? Math.min(1, Math.max(0, p.av == null ? 1 : p.av)) : 1;
+    proj *= av;
     const now = p.td && p.gp ? fpg(p.td, p.tbp || [0, 0, 0]) : null;
     const adjFp = p.adj ? fpg(p.adj, p.abp) : null;
     const bg = games.filter((g) => g.bst > 0.05);
-    const inj = bg.length ? bg.reduce((a, g) => a + g.bst * g.play, 0) : null;   // FP the injury boost adds in this window
+    const inj = bg.length ? bg.reduce((a, g) => a + g.bst * g.play, 0) * av : null;   // FP the injury boost adds in this window
     const sv = games.map((g) => slpFP(p.id, g.d)).filter((v) => v != null);
     out.push({p, fp, hf, games, proj, ceil, now, adjFp, slp: sv.length ? sv.reduce((a, v) => a + v, 0) / sv.length : null, slpN: sv.length, boost: boostInfo(p), inj, injN: bg.length, injPg: bg.length ? bg.reduce((a, g) => a + g.bst, 0) / bg.length : 0,
       luck: now != null && adjFp != null ? now - adjFp : null,
-      psit, listed, risk: listed || psit >= B.flag, ng: games.length,
+      psit, listed, risk: listed || psit >= B.flag, ng: games.length, av, ret,
       st: rostered ? (lg.byId[lg.owner[p.id]] || {}).ab : lg ? (lg.wv[p.id] ? "WVR" : "FA") : null});
   });
   out.skipped = skipped;
@@ -1876,9 +1895,11 @@ function renderWaivers(only) {
   $("wv-table").querySelector("thead").innerHTML = "<tr>" +
     H("", "#") + H("n", "Player", "l") + '<th class="l">Tm</th><th class="l">Pos</th>' +
     (lg ? '<th class="l" title="FA = free agent, WVR = on waivers">Status</th>' : "") +
-    H("proj", days.length > 1 ? "Proj total" : "Proj", "grp big", "Projected fantasy points in the window: rest-of-season FP/G + each game's matchup adjustment, times the chance he plays second nights of back-to-backs") +
+    (WV.ros ? H("proj", "ROS proj", "grp big", "Projected fantasy points from now to the end of your fantasy playoffs: every remaining game at rest-of-season FP/G + its matchup adjustment, times the chance he plays second nights of back-to-backs, times his availability (the share of his team's remaining games he's expected to play). Someone out now counts from his return")
+      : H("proj", days.length > 1 ? "Proj total" : "Proj", "grp big", "Projected fantasy points in the window: rest-of-season FP/G + each game's matchup adjustment, times the chance he plays second nights of back-to-backs")) +
     H("ceil", "Ceiling", "", "A top-10% night in the window (his best game): projection + 1.40 x his game-to-game spread, shrunk toward last season's spread. Backtest: 10.6% of games beat it") +
-    '<th class="l grp gcolh" title="Each game: opponent, its defence rank vs his position (1 = toughest, 30 = easiest), and the matchup adjustment in FP (position defence, pace, FG% allowed, home court)">Games<br><span class="th-sub">defence rank &middot; matchup FP</span></th>' +
+    (WV.ros ? '<th class="l grp gcolh" title="His team\'s games left in the fantasy season, and how many he is expected to play (his availability)">Games left<br><span class="th-sub">scheduled &middot; expected</span></th>'
+      : '<th class="l grp gcolh" title="Each game: opponent, its defence rank vs his position (1 = toughest, 30 = easiest), and the matchup adjustment in FP (position defence, pace, FG% allowed, home court)">Games<br><span class="th-sub">defence rank &middot; matchup FP</span></th>') +
     H("inj", 'Injury /<br>team effect', "l grp injh", "Extra fantasy points from teammates being out (their minutes and usage passed on), added up over this window. Blank = no teammate out") +
     H("fp", "ROS FP/G", "grp", "Rest-of-season FP/G (the tested in-season blend)") +
     H("now", "Now FP/G", "", "Actual FP/G this season") +
@@ -1896,7 +1917,9 @@ function renderWaivers(only) {
       g.second ? `2nd night of a back-to-back: ${Math.round(r.psit * 100)}% chance he sits` + (r.p.b2b ? ` (sat ${b2b0(r.p)} second nights; this season counts 4x last)` : "") +
         `, so this game counts ${Math.round(g.play / (g.sp || 1) * 100)}%` : ""].filter(Boolean).join("\n");
     const pc = posCls(p.pos);
-    const gs = r.games.map((g) => `<span class="gch${g.second ? " b2" : ""}${g.sp < 0.6 ? " st" : ""}" title="${esc(dvpTip(g.opp, pc) + "\n" + chipTip(g))}">` +
+    const gs = WV.ros ? `<span class="dim" title="${esc(`${r.ng} games on ${p.tm}'s schedule from ${niceDay(r.games[0].d)} to the end of your fantasy playoffs` + (r.ret ? ` (he's out until about ${niceDay(r.ret)})` : "") + `; he's expected to play ${Math.round(r.av * 100)}% of them`)}">` +
+        `<b>${r.ng}</b> games · ~${Math.round(r.ng * r.av)} expected${r.ret ? ` · back ~${esc(r.ret.slice(5).replace("-", "/"))}` : ""}</span>`
+      : r.games.map((g) => `<span class="gch${g.second ? " b2" : ""}${g.sp < 0.6 ? " st" : ""}" title="${esc(dvpTip(g.opp, pc) + "\n" + chipTip(g))}">` +
       `${days.length > 1 ? dname(g.d) + " " : ""}${g.home ? "vs" : "@"} ${esc(g.opp)}${dvpBadge(g.opp, pc)}` +
       `<span class="m ${g.adj >= 1 ? "pos-up" : g.adj <= -1 ? "pos-dn" : "dim"}">${g.tip ? sg(g.adj) : ""}</span>` +
       "</span>").join("");
@@ -1908,7 +1931,7 @@ function renderWaivers(only) {
       `<td class="grp big">${fx(r.proj)}</td><td>${fx(r.ceil)}</td>` +
       `<td class="l grp gcol">${gs}</td>` +
       (r.inj ? `<td class="l grp injcol" title="${esc(boostTip(r.boost) + (r.injN < r.ng ? `\nBoosted in ${r.injN} of his ${r.ng} games in this window (the rest come after a return)` : ""))}">` +
-        `<b class="pos-up">+${r.inj.toFixed(1)}</b>${r.ng > 1 ? `<span class="dim inj-pg">${r.injPg.toFixed(1)}/g${r.injN < r.ng ? ` · ${r.injN} of ${r.ng} games` : ""}</span>` : ""}` +
+        `<b class="pos-up">+${r.inj.toFixed(1)}</b>${r.ng > 1 && !WV.ros ? `<span class="dim inj-pg">${r.injPg.toFixed(1)}/g${r.injN < r.ng ? ` · ${r.injN} of ${r.ng} games` : ""}</span>` : ""}` +
         `<span class="sub">${esc(r.boost.parts.map((x) => surname(x.name)).join(", "))} out</span></td>` : `<td class="grp injcol"></td>`) +
       `<td class="grp">${fx(r.fp)}${r.hf < 0.9 ? `<span class="sub" title="${esc(`${fx(r.fp)} is per game he plays. Counting the games he sat while healthy (DNPs as 0): ${fx(r.p.mh)} min per healthy team game vs ${fx(r.p.mpg)} when he plays, so ${fx(r.fp * r.hf)} FP per game is what the projection uses`)}">${fx(r.fp * r.hf)} / team game</span>` : ""}${r.slp != null ? `<span class="sub slp" title="Sleeper&rsquo;s projection (Rotowire) for these ${r.slpN} game${r.slpN > 1 ? "s" : ""}, per game, under your scoring. A benchmark: our numbers never use it">Sleeper ${fx(r.slp)}</span>` : ""}</td><td>${fx(r.now)}</td><td>${fx(r.adjFp)}</td>` +
       `<td class="${r.luck == null ? "" : r.luck >= 1 ? "pos-dn" : r.luck <= -1 ? "pos-up" : ""}">${sg(r.luck)}</td>` +
@@ -1951,14 +1974,15 @@ function bindWaivers() {
   $("wv-days").addEventListener("click", (e) => {
     const c = e.target.closest(".dchip");
     if (!c) return;
-    const s = new Set(windowDays()), d = c.dataset.d;
+    const s = new Set(WV.ros ? [] : windowDays()), d = c.dataset.d;
     if (s.has(d)) { if (s.size > 1) s.delete(d); } else s.add(d);
-    WV.days = [...s];
+    WV.days = [...s]; WV.ros = false;
     renderWaivers("list");
   });
   chipset("wv-match", "m", (v) => { WV.match = v; });
   document.querySelectorAll("#wv-quick .chip").forEach((c) => c.addEventListener("click", () => {
-    WV.days = quickDays(c.dataset.q);
+    WV.ros = c.dataset.q === "ros";
+    if (!WV.ros) WV.days = quickDays(c.dataset.q);
     WV.match = c.dataset.q === "0" ? "all" : "any";     // a whole week: nobody plays every night
     renderWaivers("list");
   }));
@@ -2729,7 +2753,7 @@ function bindPlanner() {
     if (pk && !e.target.closest(".name[data-id]")) { SP.choice = Object.assign({}, SP.choice, {[pk.dataset.mv]: +pk.dataset.pk}); renderPlanner(); return; }
     if (e.target.closest("[data-spclr]")) { SP.choice = {}; SP.team = {}; renderPlanner(); return; }
     const nt = e.target.closest("[data-night]");
-    if (nt) { WV.days = [nt.dataset.night]; WV.match = "all"; renderWaivers("list"); const t = $("wv-days"); if (t) t.scrollIntoView({behavior: "smooth", block: "start"}); return; }
+    if (nt) { WV.days = [nt.dataset.night]; WV.match = "all"; WV.ros = false; renderWaivers("list"); const t = $("wv-days"); if (t) t.scrollIntoView({behavior: "smooth", block: "start"}); return; }
     const n = e.target.closest(".name[data-id]");
     if (n && BYID[+n.dataset.id]) openPlayer(+n.dataset.id);
   });
