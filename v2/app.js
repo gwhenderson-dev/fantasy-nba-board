@@ -4657,7 +4657,10 @@ function renderSchedule() {
     `<tr><td class="l dim" colspan="${all.length + 2}">No team plays on all of those days.</td></tr>`;
   $("sc-count").textContent = SC.days.size ? `${rows.length} of 30 teams play on all of ${[...SC.days].sort().map(dn).join(", ")}` : "";
   $("sc-note").textContent = "The last two columns are the start of next week, for planning a pickup that carries over. Click a column heading to sort; " +
-    "click a day under “Plays on” to list only the teams that play that day (pick several for teams that play on all of them).";
+    "click a day under “Plays on” to list only the teams that play that day (pick several for teams that play on all of them). " +
+    (SCHED.at ? `Checked against ESPN's schedule at ${new Date(SCHED.at).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"})} (the next three weeks)` +
+      (SCHED.changed.length ? `: ${SCHED.changed.length} day${SCHED.changed.length > 1 ? "s" : ""} updated (${SCHED.changed.map((c) => dn(c.d) + " " + +c.d.slice(8)).join(", ")}).` : ": no changes.")
+      : "Checking ESPN for schedule changes…");
 }
 function bindSchedule() {
   $("sc-week").addEventListener("change", (e) => { SC.week = +e.target.value; SC.days.clear(); renderSchedule(); });
@@ -5145,6 +5148,63 @@ function initTips() {
   }
 }
 
+// ======================================================== LIVE SCHEDULE
+// Owner 11-30 ("the NBA Cup schedules have updated but the site's weeks 7 and 8 haven't; can it update when I
+// refresh"). The daily build re-checks the schedule against ESPN (src/ingest/espn_schedule.py), but the page
+// also re-reads ESPN's scoreboard for every day of the next three weeks (or through next matchup, if longer; on load and on
+// Refresh) and patches META.sched where ESPN differs: NBA Cup extra games, knockout games once their teams are
+// known, postponements. Regular season only; the Cup Championship (competition CC) and TBD games are left out,
+// as in the build. A day ESPN didn't answer, or answered with no games where the schedule has some (its CDN can
+// serve an empty body), is left alone.
+const SCHED = {at: 0, changed: [], days: 0, p: null};
+function schedSyncDays() {
+  const t = todayET();
+  let end = addDays(t, 20);                           // at least three weeks ahead
+  try {
+    const MPS = matchupPeriods(), i = MPS.findIndex((p) => p.end >= t);
+    if (i >= 0 && MPS[i + 1] && MPS[i + 1].end > end) end = MPS[i + 1].end;
+  } catch (e) { /* no league yet */ }
+  const out = [];
+  for (let d = t; d <= end && out.length < 28; d = addDays(d, 1)) out.push(d);
+  return out;
+}
+function schedSync() {
+  if (SCHED.p) return SCHED.p;
+  const days = schedSyncDays();
+  SCHED.p = Promise.all(days.map((d) => espnSite("scoreboard", "dates=" + d.replace(/-/g, "")))).then((js) => {
+    const S = META.sched, changed = [];
+    days.forEach((d, i) => {
+      const j = js[i];
+      if (!j || !Array.isArray(j.events)) return;
+      const ev = [];
+      let bad = false;
+      j.events.forEach((e) => {
+        if (!e.season || e.season.type !== 2) return;
+        const c = (e.competitions || [])[0] || {};
+        if ((c.type || {}).abbreviation === "CC") return;          // Cup Championship: not a regular-season game
+        const side = {};
+        (c.competitors || []).forEach((x) => { side[x.homeAway] = ETRI[x.team.abbreviation] || x.team.abbreviation; });
+        if (!side.home || !side.away || side.home === "TBD" || side.away === "TBD") return;
+        if (!S[side.home] || !S[side.away]) { bad = true; return; }
+        ev.push(side.away + "@" + side.home);
+      });
+      const cur = [];
+      Object.entries(S).forEach(([t, g]) => g.forEach((x) => { if (x[0] === d && x[2]) cur.push(x[1] + "@" + t); }));
+      if (bad || (!ev.length && cur.length)) return;
+      ev.sort(); cur.sort();
+      if (ev.join() === cur.join()) return;
+      Object.keys(S).forEach((t) => { S[t] = S[t].filter((x) => x[0] !== d); });
+      ev.forEach((g) => { const [a, h] = g.split("@"); S[h].push([d, a, 1]); S[a].push([d, h, 0]); });
+      changed.push({d, add: ev.filter((g) => !cur.includes(g)), gone: cur.filter((g) => !ev.includes(g))});
+    });
+    if (changed.length) Object.keys(S).forEach((t) => S[t].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)));
+    Object.assign(SCHED, {at: Date.now(), changed, days: days.length, p: null});
+    if (changed.length) { setTeamLeft(); BC = null; SP.key = null; }
+    return changed.length;
+  }).catch(() => { SCHED.p = null; return 0; });
+  return SCHED.p;
+}
+
 // =============================================================== REFRESH
 // The button re-reads everything the site publishes (stats, projections,
 // the hourly official injury report) and the visitor's live ESPN league.
@@ -5169,6 +5229,7 @@ function reloadData() {
     Object.assign(WK, {mm: null, mmP: null});
     renderAll();
     loadReturns2().then(renderAll);
+    schedSync().then((n) => { if (n) renderAll(); if (!$("tab-sched").hidden) renderSchedule(); });
     return refreshLeagueData();                        // rosters + adds used, so "Updated" means they are in
   });
 }
@@ -5251,10 +5312,13 @@ function applyData([meta, players, inj, slp]) {
     if (p.xr) { withX(p.s, p.xr); withX(p.ps, p.xr); withX(p.adj, p.xr); }   // expected extras per game
     if (p.xt) withX(p.td, p.xt);                                              // this season's actual, per game
   });
+  setTeamLeft();
+  $("asof").textContent = "through " + (META.last_game_day || META.asof);
+}
+function setTeamLeft() {
   const last = META.last_game_day || META.asof;
   TEAMLEFT = {};
   Object.entries(META.sched).forEach(([t, g]) => { TEAMLEFT[t] = g.filter((x) => x[0] > last).length; });
-  $("asof").textContent = "through " + last;
 }
 fetchData(false)
   .then((d) => {
@@ -5287,6 +5351,7 @@ fetchData(false)
     bindDefence();
     bindRefresh();
     bindWelcome();
+    schedSync().then((n) => { if (n) renderAll(); if (!$("tab-sched").hidden) renderSchedule(); });
     if (!qTeam && !lsGet(WEL_KEY, 0)) openWelcome();
     initTips();
     initPhone();
