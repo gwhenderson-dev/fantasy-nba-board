@@ -2670,8 +2670,7 @@ function renderPlanner() {
     const teamRow = (mv, k, row) => {
       const ts = P.teamsFor(Q, k), sel = (SP.team || {})[k], ds = dayList(mv);
       if (!ts.length) return "";
-      const chips = ts.map((t) => `<button type="button" class="sp-tmc" data-tmv="${k}" data-tm="${t.tm}" aria-pressed="${sel === t.tm}" title="${esc(`${TEAM_NAMES[t.tm] || t.tm}: plays ${ds.join(", ")}` +
-        `${t.g > ds.length ? ` (${t.g} games in this window)` : ""}; ${t.n} free agent${t.n === 1 ? "" : "s"} who'd start then, best ${t.best.n}`)}">${teamLogo(t.tm)}<b>${t.tm}</b><small>${t.n}</small></button>`).join("");
+      const chips = ts.map((t) => `<button type="button" class="sp-tmc" data-tmv="${k}" data-tm="${t.tm}" aria-pressed="${sel === t.tm}" aria-label="${esc(`${TEAM_NAMES[t.tm] || t.tm}: ${t.n} free agent${t.n === 1 ? "" : "s"}`)}">${teamLogo(t.tm)}<b>${t.tm}</b><small>${t.n}</small></button>`).join("");
       const list = sel ? P.options(Q, k, sel) : [];
       return `<div class="sp-tms"><span class="lbl" title="NBA teams that play every night this pickup starts (${esc(ds.join(", "))}); the number is how many of their free agents would start for you then">Also fits</span>${chips}</div>` +
         (sel ? `<div class="sp-pks sp-tmpk">${list.length ? list.map(row).join("") : '<p class="note">No free agent on this team fits.</p>'}</div>` : "");
