@@ -2251,27 +2251,31 @@ function planStream() {
       const n1 = (C2[1] || 0) + 1, NS = (C2[0] + 1) * n1, NC = C.length, NEG = -1e18;
       const prevOf = (j, p) => (p === 0 ? (j >= n1 ? j - n1 : -1) : (j % n1 >= 1 ? j - 1 : -1));
       let dp = Array.from({length: NS}, () => new Array(NC).fill(NEG));
-      dp[0][0] = 0;                                // day 0 starts with the original holder (or nobody)
+      // who the path into each state has already held: a player you drop goes on waivers, so the
+      // plan never adds him back later (owner 11-30: Anunoby Tue, Camara Thu, Anunoby again Sun)
+      let used = Array.from({length: NS}, () => new Array(NC).fill(null));
+      dp[0][0] = 0; used[0][0] = [];               // day 0 starts with the original holder (or nobody)
       const back = [];
       for (let i = 0; i < nd; i++) {
         const nx = Array.from({length: NS}, () => new Array(NC).fill(NEG)), bk = Array.from({length: NS}, () => new Array(NC));
+        const nu = Array.from({length: NS}, () => new Array(NC).fill(null));
         for (let j = 0; j < NS; j++) {
           const pj = cm[i] && i < E ? prevOf(j, per[i]) : -1;
-          let b1 = -1, b2 = -1;                    // two best holders one add earlier (to switch from)
-          if (pj >= 0) dp[pj].forEach((v, c) => { if (b1 < 0 || v > dp[pj][b1]) { b2 = b1; b1 = c; } else if (b2 < 0 || v > dp[pj][b2]) b2 = c; });
+          // holders one add earlier (to switch from), best first
+          const ord = pj >= 0 ? dp[pj].map((v, c) => c).filter((c) => dp[pj][c] > NEG / 2).sort((x, y) => dp[pj][y] - dp[pj][x]) : [];
           for (let c = 0; c < NC; c++) {
-            let v = dp[j][c], from = [j, c];
+            let v = dp[j][c], from = [j, c], u = used[j][c];
             if (c > 0 && pj >= 0) {                // add free agent c today (the original can't come back)
-              const pc = b1 !== c ? b1 : b2;
+              const pc = ord.find((q) => q !== c && !used[pj][q].includes(c));
               // ties go to the switch: the pickup lands on the LAST day it costs nothing,
               // so you keep your player (and the news) as long as possible
-              if (pc >= 0 && dp[pj][pc] >= v) { v = dp[pj][pc]; from = [pj, pc]; }
+              if (pc != null && dp[pj][pc] >= v) { v = dp[pj][pc]; from = [pj, pc]; u = used[pj][pc].concat(c); }
             }
             if (v <= NEG / 2) continue;
-            nx[j][c] = v + mv[c][i]; bk[j][c] = from;
+            nx[j][c] = v + mv[c][i]; bk[j][c] = from; nu[j][c] = u;
           }
         }
-        back.push(bk); dp = nx;
+        back.push(bk); dp = nx; used = nu;
       }
       const stay = mv[0].reduce((x, y) => x + y, 0);
       return Array.from({length: NS}, (_, j) => {
