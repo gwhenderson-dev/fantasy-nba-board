@@ -1198,7 +1198,7 @@ function loadGames() {
 }
 function opponent(tm, d) {
   const g = (META.sched[tm] || []).find((x) => x[0] === d);
-  return g ? (g[2] ? "vs " : "@ ") + g[1] : "";
+  return g ? (g[1] === "TBD" ? "Cup TBD" : (g[2] ? "vs " : "@ ") + g[1]) : "";
 }
 function spark(vals, w = 220, h = 34) {
   if (!vals.length) return "";
@@ -1715,6 +1715,7 @@ function dvpBadge(opp, c) {
   return `<span class="dvp ${dvpCls(k)}">${ordinal(k)}</span>`;
 }
 function dvpTip(opp, c) {
+  if (opp === "TBD") return "NBA Cup knockout game: opponent not set yet (a semifinal, or the extra game the quarterfinal losers play).\nESPN lists this day; it may be played the next day. No matchup adjustment.";
   const R = dvpRanks(), k = (R[c] || {})[opp], f = (META.mf[opp] || {})[c];
   if (!k) return `${opp}: fewer than 5 games, no rank yet`;
   return `${opp} vs ${CLS_NAME[c]}: ${ordinal(k)} of ${R.n} (1st = allows the fewest fantasy points)\n` +
@@ -1920,7 +1921,7 @@ function renderWaivers(only) {
     const gs = WV.ros ? `<span class="dim" title="${esc(`${r.ng} games on ${p.tm}'s schedule from ${niceDay(r.games[0].d)} to the end of your fantasy playoffs` + (r.ret ? ` (he's out until about ${niceDay(r.ret)})` : "") + `; he's expected to play ${Math.round(r.av * 100)}% of them`)}">` +
         `<b>${r.ng}</b> games · ~${Math.round(r.ng * r.av)} expected${r.ret ? ` · back ~${esc(r.ret.slice(5).replace("-", "/"))}` : ""}</span>`
       : r.games.map((g) => `<span class="gch${g.second ? " b2" : ""}${g.sp < 0.6 ? " st" : ""}" title="${esc(dvpTip(g.opp, pc) + "\n" + chipTip(g))}">` +
-      `${days.length > 1 ? dname(g.d) + " " : ""}${g.home ? "vs" : "@"} ${esc(g.opp)}${dvpBadge(g.opp, pc)}` +
+      `${days.length > 1 ? dname(g.d) + " " : ""}${g.opp === "TBD" ? "Cup TBD" : `${g.home ? "vs" : "@"} ${esc(g.opp)}${dvpBadge(g.opp, pc)}`}` +
       `<span class="m ${g.adj >= 1 ? "pos-up" : g.adj <= -1 ? "pos-dn" : "dim"}">${g.tip ? sg(g.adj) : ""}</span>` +
       "</span>").join("");
     const b2 = r.p.b2b;
@@ -4679,7 +4680,8 @@ function renderSchedule() {
     `<td class="sc-gc"><span class="sc-gn${r.n >= 4 ? " hi" : r.n <= 2 ? " lo" : ""}">${r.n}</span></td>` +
     all.map((d, i) => { const g = game[r.tm][d];
       return `<td class="${cc(d, i)}${SC.days.has(d) ? " sel" : ""}">` +
-        (g ? `<span class="sc-g ${g[1] ? "h" : "a"}" title="${esc(`${TEAM_NAMES[r.tm]} ${g[1] ? "vs" : "at"} ${TEAM_NAMES[g[0]] || g[0]} (${g[1] ? "home" : "away"})`)}">` +
+        (g && g[0] === "TBD" ? `<span class="sc-g tbd" title="${esc(`${TEAM_NAMES[r.tm]}: NBA Cup knockout game, opponent not set yet (a semifinal, or the extra game quarterfinal losers play). ESPN lists it ${dn(d)} ${d.slice(5).replace("-", "/")} — it may be the next day. Counts as a regular-season game.`)}">TBD</span>`
+        : g ? `<span class="sc-g ${g[1] ? "h" : "a"}" title="${esc(`${TEAM_NAMES[r.tm]} ${g[1] ? "vs" : "at"} ${TEAM_NAMES[g[0]] || g[0]} (${g[1] ? "home" : "away"})`)}">` +
           `${teamLogo(g[0]).replace('class="sp-logo"', 'class="sp-logo sc-ol"')}${g[1] ? "" : "<i>@</i>"}${esc(g[0])}</span>` : `<span class="sc-no">–</span>`) + "</td>"; }).join("") + "</tr>").join("") ||
     `<tr><td class="l dim" colspan="${all.length + 2}">No team plays on all of those days.</td></tr>`;
   $("sc-count").textContent = SC.days.size ? `${rows.length} of 30 teams play on all of ${[...SC.days].sort().map(dn).join(", ")}` : "";
@@ -5183,7 +5185,28 @@ function initTips() {
 // known, postponements. Regular season only; the Cup Championship (competition CC) and TBD games are left out,
 // as in the build. A day ESPN didn't answer, or answered with no games where the schedule has some (its CDN can
 // serve an empty body), is left alone.
-const SCHED = {at: 0, changed: [], days: 0, p: null};
+const SCHED = {at: 0, changed: [], days: 0, p: null, tbd: new Set()};
+// NBA Cup knockouts (owner 12-04: "everyone still in it has one more game Tue/Wed; only the final doesn't count"):
+// every regular season is 82 games, and the 8 quarterfinal teams sit at 81 until the semifinals (winners) and the
+// quarterfinal losers' extra game are set. Each team short of 82 gets a TBD game on the first date ESPN (or the
+// build's schedule) lists a regular-season game with undecided teams: [date, "TBD", 0, "tbd"]. ESPN lists the
+// semifinals Tue Dec 8 "may be played on Dec. 9", so the day itself is a best guess. Opponent unknown -> no
+// matchup adjustment. Re-run after every ESPN sync: a real game replaces the placeholder once ESPN names the teams.
+const isTBD = (g) => g && g[3] === "tbd";
+const cupState = () => Object.entries(META.sched).flatMap(([t, g]) => g.filter(isTBD).map((x) => t + x[0])).sort();
+function cupFill() {
+  const S = META.sched, today = todayET();
+  Object.keys(S).forEach((t) => { S[t] = S[t].filter((x) => !isTBD(x)); });
+  const ds = [...new Set((META.cup_tbd || []).concat([...SCHED.tbd]))].filter((d) => d >= today).sort();
+  if (!ds.length) return 0;
+  const d = ds[0];
+  let n = 0;
+  Object.keys(S).forEach((t) => {
+    if (S[t].length < 82 && !S[t].some((x) => x[0] === d)) { S[t].push([d, "TBD", 0, "tbd"]); n++; }
+    S[t].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+  });
+  return n;
+}
 function schedSyncDays() {
   const t = todayET();
   let end = addDays(t, 20);                           // at least three weeks ahead
@@ -5200,6 +5223,7 @@ function schedSync() {
   const days = schedSyncDays();
   SCHED.p = Promise.all(days.map((d) => espnSite("scoreboard", "dates=" + d.replace(/-/g, "")))).then((js) => {
     const S = META.sched, changed = [];
+    SCHED.tbd = new Set();
     days.forEach((d, i) => {
       const j = js[i];
       if (!j || !Array.isArray(j.events)) return;
@@ -5211,7 +5235,8 @@ function schedSync() {
         if ((c.type || {}).abbreviation === "CC") return;          // Cup Championship: not a regular-season game
         const side = {};
         (c.competitors || []).forEach((x) => { side[x.homeAway] = ETRI[x.team.abbreviation] || x.team.abbreviation; });
-        if (!side.home || !side.away || side.home === "TBD" || side.away === "TBD") return;
+        if (side.home === "TBD" || side.away === "TBD") { SCHED.tbd.add(d); return; }
+        if (!side.home || !side.away) return;
         if (!S[side.home] || !S[side.away]) { bad = true; return; }
         ev.push(side.away + "@" + side.home);
       });
@@ -5225,9 +5250,12 @@ function schedSync() {
       changed.push({d, add: ev.filter((g) => !cur.includes(g)), gone: cur.filter((g) => !ev.includes(g))});
     });
     if (changed.length) Object.keys(S).forEach((t) => S[t].sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)));
+    const before = JSON.stringify(cupState());
+    cupFill();
+    const cupMoved = JSON.stringify(cupState()) !== before;
     Object.assign(SCHED, {at: Date.now(), changed, days: days.length, p: null});
-    if (changed.length) { setTeamLeft(); BC = null; SP.key = null; }
-    return changed.length;
+    if (changed.length || cupMoved) { setTeamLeft(); BC = null; SP.key = null; }
+    return changed.length + (cupMoved ? 1 : 0);
   }).catch(() => { SCHED.p = null; return 0; });
   return SCHED.p;
 }
@@ -5339,6 +5367,7 @@ function applyData([meta, players, inj, slp]) {
     if (p.xr) { withX(p.s, p.xr); withX(p.ps, p.xr); withX(p.adj, p.xr); }   // expected extras per game
     if (p.xt) withX(p.td, p.xt);                                              // this season's actual, per game
   });
+  cupFill();
   setTeamLeft();
   $("asof").textContent = "through " + (META.last_game_day || META.asof);
 }
