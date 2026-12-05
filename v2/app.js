@@ -2052,9 +2052,23 @@ function dayLocked(d) {
   return x !== "pending" && (x.live || (x.tip != null && Date.now() >= x.tip));
 }
 const tipClock = (d) => { const x = LOCK[d]; return x && x.tip ? new Date(x.tip).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit", timeZoneName: "short"}) : ""; };
-const SP = {n: Math.max(0, Math.min(3, +(lsGet("fnba.v2.spn", 2)))), wk: "cur", noMove: new Set(), pick: null, key: null, plan: null, dropOpen: false, sel: null, choice: {}};
+const SP = {n: Math.max(0, Math.min(3, +(lsGet("fnba.v2.spn", 2)))), wk: "cur", prep: !!lsGet("fnba.v2.spprep", false), noMove: new Set(), pick: null, key: null, plan: null, dropOpen: false, sel: null, choice: {}};
 const spPickKey = () => `fnba.v2.droppick.${L.key || L.id}.${myTeam()}`;
 function spSaved() { const v = lsGet(spPickKey(), null); return Array.isArray(v) ? v : null; }
+// "Next one" + "Use this week's leftover adds" (owner 12-05): moves on this week's remaining days use
+// THIS week's adds and the pickups carry into next week, which keeps its own full set. It is the same
+// two-matchup plan as the old "Both" chip (each matchup its own cap, both weeks' games counted, so a
+// drop that costs a game this week is charged for it); the chip was folded into this checkbox.
+const spMode = () => (SP.wk === "next" && SP.prep ? "both" : SP.wk);
+// this week's matchup: adds left and whether any day is still open for a move
+function spCurInfo() {
+  const lg = LGRES[L.id], mt = myTeam(), today = todayET();
+  const CUR = matchupPeriods().find((p) => p.start <= today && today <= p.end);
+  if (!lg || mt == null || !CUR) return null;
+  const d0 = dayLocked(today) ? addDays(today, 1) : today;
+  const used = (lg.tx[mt] || {})[String(CUR.id)] || 0;
+  return {left: CUR.adds == null ? 7 : Math.max(0, CUR.adds - used), open: d0 <= CUR.end, days: Math.max(0, Math.round((new Date(CUR.end) - new Date(d0)) / 864e5) + 1)};
+}
 const SP_PTW = 1 / 200;                   // "Most games": one projected point = 1/200 of a start
 const SP_POOL = 40;                       // free agents considered: the best 40 over the window + 6 per day
 function planStream() {
@@ -2068,7 +2082,8 @@ function planStream() {
   // adds made after the day's first tip-off only count from tomorrow (ESPN locks the day)
   const d0 = dayLocked(today) ? addDays(today, 1) : today;
   // "This one" = rest of this matchup; "Next one" = next matchup Mon-Sun; "Both" = the two together
-  const PERS = (SP.wk === "next" ? [NXT] : SP.wk === "both" ? [CUR && d0 <= CUR.end ? CUR : null, NXT] : [CUR]).filter(Boolean);
+  const WM = spMode();
+  const PERS = (WM === "next" ? [NXT] : WM === "both" ? [CUR && d0 <= CUR.end ? CUR : null, NXT] : [CUR]).filter(Boolean);
   if (!PERS.length) return {err: SP.wk === "cur" ? "No matchup is in progress." : "No next matchup in the schedule."};
   const SLOTS = starterSlots();
   const days = [], per = [], caps = [], parts = [];
@@ -2501,10 +2516,20 @@ function renderPlanner() {
   const lg = LGRES[L.id];
   if (lg && !lg._spRet) { lg._spRet = 1; loadReturns(lg).then(() => { SP.key = null; renderPlanner(); }); }
   const locked = dayLocked(todayET());
-  const key = JSON.stringify([L.id, myTeam(), SP.n, SP.wk, [...SP.noMove].sort(), spSaved(), DATA_V, lg ? lg.at : 0, locked, Object.keys(OFF.players || {}).length, WM_V]);
+  const key = JSON.stringify([L.id, myTeam(), SP.n, spMode(), [...SP.noMove].sort(), spSaved(), DATA_V, lg ? lg.at : 0, locked, Object.keys(OFF.players || {}).length, WM_V]);
   document.querySelectorAll("#sp-n .chip").forEach((c) => c.setAttribute("aria-pressed", String(+c.dataset.n === SP.n)));
+  // the "set up next week with this week's adds" box: only under Next one
+  const pl = $("sp-prepl"), ci_ = spCurInfo();
+  if (pl) {
+    pl.hidden = SP.wk !== "next";
+    const can = !!(ci_ && ci_.open && ci_.left > 0);
+    $("sp-prep").checked = SP.prep && can; $("sp-prep").disabled = !can;
+    pl.classList.toggle("off", !can);
+    $("sp-prepn").textContent = !ci_ ? "" : !ci_.open ? "(this week's moves are closed)" : !ci_.left ? "(no adds left this week)"
+      : `(${ci_.left} left this week, ${ci_.days} day${ci_.days === 1 ? "" : "s"} to use ${ci_.left === 1 ? "it" : "them"})`;
+  }
   const lockNote = $("sp-lock");
-  if (lockNote && SP.wk === "next") lockNote.innerHTML = (lg ? `Next matchup, from your roster as of ${new Date(lg.at).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"})}; injuries and matchups as they look today.` : "");
+  if (lockNote && spMode() === "next") lockNote.innerHTML = (lg ? `Next matchup, from your roster as of ${new Date(lg.at).toLocaleTimeString(undefined, {hour: "numeric", minute: "2-digit"})}; injuries and matchups as they look today.` : "");
   else if (lockNote) {
     const t = tipClock(todayET());
     lockNote.innerHTML = (locked ? `<b>Today&rsquo;s pickups are closed</b> — the first game tipped off${t ? " at " + esc(t) : ""}, so the plan starts tomorrow. `
@@ -2531,7 +2556,7 @@ function renderPlanner() {
   const last = (n) => String(n).split(" ").slice(1).join(" ") || n;
   const gameDay = (i) => nbaGamesOn(P.days[i]) > 0;
   const top = P.strats.find((Q) => Q.best);
-  $("sp-sum").textContent = (SP.wk === "next" ? "next matchup" : SP.wk === "both" && P.PERS.length > 1 ? "this matchup + next" : "rest of this matchup") + (top ? ` · best: ${sg(top.dSt, 0)} starts, ${sg(top.dPts, 0)} pts` : " · no move worth making");
+  $("sp-sum").textContent = (spMode() === "next" ? "next matchup" : spMode() === "both" && P.PERS.length > 1 ? "next matchup, set up with this week's adds" : SP.wk === "next" ? "next matchup" : "rest of this matchup") + (top ? ` · best: ${sg(top.dSt, 0)} starts, ${sg(top.dPts, 0)} pts` : " · no move worth making");
   // the whole matchup week stays on screen: days already played (or locked) are greyed
   const past = [], tdy = todayET();
   for (let d = P.PER.start; d < P.days[0]; d = addDays(d, 1)) past.push(d);
@@ -2607,7 +2632,7 @@ function renderPlanner() {
     const ch = Q.moves.filter((m) => m.spot === s0 + 1).sort((x, y) => x.t - y.t), o = ch[0].o;
     return `<span class="sp-sl"><i style="--c:${hue(s0 + 1)}"></i><b>Spot ${s0 + 1}</b><em>${o ? "replaces " + esc(last(o.n)) : "an open roster spot"}</em></span>` +
       '<span class="sp-ch">' + ch.map((mv, j) => { const ds = dayList(mv);
-        return `<span><b>${dnd(P.days[mv.t])}</b> ${j ? "swap" : "add"} · ${ds.length} start${ds.length === 1 ? "" : "s"}${ds.length ? ` <small>(${ds.join(" ")})</small>` : ""}</span>`; }).join("") + "</span>";
+        return `<span><b>${dnd(P.days[mv.t])}</b> ${j ? "swap" : "add"}${two && P.per[mv.t] === 0 ? ' <i class="sp-pw" title="Made before Monday: uses one of this week&rsquo;s adds, not next week&rsquo;s">this week&rsquo;s add</i>' : ""} · ${ds.length} start${ds.length === 1 ? "" : "s"}${ds.length ? ` <small>(${ds.join(" ")})</small>` : ""}</span>`; }).join("") + "</span>";
   }).join("");
   const card = (Q) => {
     const on = Q.sig === SP.sel, n = Q.moves.length;
@@ -2733,6 +2758,7 @@ function bindPlanner() {
     renderPlanner();
   });
   chips("sp-wk", "w", (v) => { SP.wk = v; SP.sel = null; SP.choice = {}; });
+  $("sp-prep").addEventListener("change", (e) => { SP.prep = e.target.checked; lsSet("fnba.v2.spprep", SP.prep); SP.sel = null; SP.choice = {}; renderPlanner(); });
   $("sp-out").addEventListener("change", (e) => {
     const io = e.target.closest("input[data-irout]");
     if (io) { (SP.plan.PERS || []).forEach((PR) => setWeekMark(PR.id, +io.dataset.irout, !io.checked)); renderPlanner(); return; }

@@ -1219,3 +1219,9 @@ td.dg.lk .lk-live { position: absolute; top: 3px; right: 3px; width: 6px; height
   .ptsb-tb td.l { position: sticky; left: 0; z-index: 1; background: var(--paper); box-shadow: 1px 0 0 var(--rule); }
   .ptsb-tb tbody tr:nth-child(even) td.l { background: var(--band); }
 }
+/* "Use this week's leftover adds to set up next week" (planner, Next one) */
+.sp-prep { display: flex; align-items: center; gap: .4rem; margin-top: .45rem; font-size: .8rem; cursor: pointer; text-transform: none; letter-spacing: normal; font-weight: 500; color: var(--ink); }
+.sp-prep input { margin: 0; accent-color: var(--accent); }
+.sp-prep em { font-style: normal; color: var(--muted); font-size: .74rem; }
+.sp-prep.off { cursor: default; opacity: .6; }
+.sp-pw { font-style: normal; font-size: .62rem; font-weight: 700; letter-spacing: .03em; color: var(--accent); border: 1px dashed var(--accent); border-radius: 4px; padding: 0 .25rem; margin-left: .15rem; white-space: nowrap; }

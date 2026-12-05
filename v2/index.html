@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..900&family=Barlow:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
-<link rel="stylesheet" href="app.css?v=973b16b14e">
+<link rel="stylesheet" href="app.css?v=a31227d8c0">
 </head>
 <body>
 <header class="top">
@@ -206,8 +206,8 @@
         <div class="ctl"><span class="lbl">Matchup</span><div class="chips" id="sp-wk">
           <button class="chip" data-w="cur" aria-pressed="true" title="The rest of the matchup in progress">This one</button>
           <button class="chip" data-w="next" aria-pressed="false" title="Next matchup, Monday to Sunday, with its full set of adds (from your roster as it is now)">Next one</button>
-          <button class="chip" data-w="both" aria-pressed="false" title="The rest of this matchup and all of next one together: a pickup made now keeps counting next week. Each matchup keeps its own adds limit">Both</button>
-        </div></div>
+        </div>
+        <label class="sp-prep" id="sp-prepl" hidden title="Make pickups on the days left this week with this week's leftover adds, so they're already on your roster Monday. Next week keeps its full set of adds. The plan counts this week's remaining games too, so a drop that costs you a game this week is charged for it"><input type="checkbox" id="sp-prep"> <span>Use this week&rsquo;s leftover adds to set up next week</span> <em id="sp-prepn"></em></label></div>
         <div class="ctl sp-mdctl"><span class="lbl">Days you can make a move <span class="dim">(tap to rule a day out)</span></span><div class="chips" id="sp-mdays"></div></div>
       </div>
       <p class="note sp-lock" id="sp-lock"></p>
@@ -669,9 +669,10 @@ prior = his game-to-game SD last season (else 9.06 + 0.145 × FP/G)</div>
       <strong>Step 2, players</strong>: for each move of the strategy you pick, the free agents who could hold that spot on the same days,
       ranked by the plan&rsquo;s total with everything else unchanged; the best is chosen, click another to use him instead (&ldquo;rest risk&rdquo;
       = same starts, but he may sit a back-to-back night). &ldquo;Next one&rdquo; plans next matchup, Monday to Sunday, from your roster as it
-      is now, with that matchup&rsquo;s full set of adds; &ldquo;Both&rdquo; plans the rest of this matchup and all of the next together,
-      so a pickup made now is credited for his games next week too, and each matchup keeps its own adds limit (the search counts adds
-      per matchup). &ldquo;Days you can make a move&rdquo;: tap a day to rule it out (you&rsquo;re away, say) and no add or drop is
+      is now, with that matchup&rsquo;s full set of adds; tick &ldquo;Use this week&rsquo;s leftover adds to set up next week&rdquo; and it also plans the days left in this matchup:
+      a pickup made before Monday uses one of THIS week&rsquo;s adds (marked &ldquo;this week&rsquo;s add&rdquo;) and is credited for his games next
+      week too, while next week keeps its full set of adds (the search counts adds per matchup). This week&rsquo;s remaining games count as
+      well, so dropping someone who still plays this week is charged for it. &ldquo;Days you can make a move&rdquo;: tap a day to rule it out (you&rsquo;re away, say) and no add or drop is
       planned for it; today drops off once the first game tips off. An add must earn at least
       0.3 starts or 2 points. Free agents only: a waiver claim doesn&rsquo;t clear in time. The planner considers the best 40 free agents over
       the window plus the best 6 on each single day. Checked: every day&rsquo;s lineup matches an independent solver, and with one droppable
@@ -807,6 +808,6 @@ past trades:
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="drawer" id="drawer" role="dialog" aria-modal="true"></div></div>
-<script src="app.js?v=6a5b1ca01c"></script>
+<script src="app.js?v=851d42e473"></script>
 </body>
 </html>
