@@ -1225,3 +1225,13 @@ td.dg.lk .lk-live { position: absolute; top: 3px; right: 3px; width: 6px; height
 .sp-prep em { font-style: normal; color: var(--muted); font-size: .74rem; }
 .sp-prep.off { cursor: default; opacity: .6; }
 .sp-pw { font-style: normal; font-size: .62rem; font-weight: 700; letter-spacing: .03em; color: var(--accent); border: 1px dashed var(--accent); border-radius: 4px; padding: 0 .25rem; margin-left: .15rem; white-space: nowrap; }
+/* planner "Adds to use" steppers */
+#sp-adds { display: flex; flex-wrap: wrap; gap: .5rem; }
+.sp-add { display: inline-flex; align-items: center; gap: .3rem; border: 1px solid var(--rule); border-radius: 999px; padding: .15rem .45rem; background: var(--paper); }
+.sp-add.set { border-color: var(--accent); }
+.sp-add em { font-style: normal; font-size: .72rem; color: var(--muted); margin-right: .1rem; }
+.sp-add b { min-width: 1.1rem; text-align: center; font-size: .95rem; }
+.sp-add button { width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 1px solid var(--rule); background: var(--bg); color: var(--ink); font-weight: 700; line-height: 1; cursor: pointer; padding: 0; }
+.sp-add button:disabled { opacity: .35; cursor: default; }
+.sp-add small { font-size: .72rem; color: var(--muted); }
+.sp-add button.aut { width: auto; height: auto; border: 0; border-radius: 0; background: none; color: var(--accent); font-weight: 600; font-size: .72rem; text-decoration: underline; }

@@ -2067,7 +2067,18 @@ function spCurInfo() {
   if (!lg || mt == null || !CUR) return null;
   const d0 = dayLocked(today) ? addDays(today, 1) : today;
   const used = (lg.tx[mt] || {})[String(CUR.id)] || 0;
-  return {left: CUR.adds == null ? 7 : Math.max(0, CUR.adds - used), open: d0 <= CUR.end, days: Math.max(0, Math.round((new Date(CUR.end) - new Date(d0)) / 864e5) + 1)};
+  const ov = spAdds()[CUR.id];
+  return {left: ov != null ? ov : CUR.adds == null ? 7 : Math.max(0, CUR.adds - used), open: d0 <= CUR.end, days: Math.max(0, Math.round((new Date(CUR.end) - new Date(d0)) / 864e5) + 1)};
+}
+// "Adds to use" (owner 12-05): your own number of adds for a matchup in the plan, instead of ESPN's limit
+// minus adds made. Saved per league + team + matchup id in this browser; null/missing = auto. 0-7.
+const SP_ADDMAX = 7;
+const spAddsKey = () => `fnba.v2.spadds.${L.key || L.id}.${myTeam()}`;
+function spAdds() { const v = lsGet(spAddsKey(), null); return v && typeof v === "object" ? v : {}; }
+function spSetAdds(pid, n) {
+  const o = spAdds();
+  if (n == null) delete o[pid]; else o[pid] = Math.max(0, Math.min(SP_ADDMAX, n));
+  lsSet(spAddsKey(), o);
 }
 const SP_PTW = 1 / 200;                   // "Most games": one projected point = 1/200 of a start
 const SP_POOL = 40;                       // free agents considered: the best 40 over the window + 6 per day
@@ -2086,12 +2097,15 @@ function planStream() {
   const PERS = (WM === "next" ? [NXT] : WM === "both" ? [CUR && d0 <= CUR.end ? CUR : null, NXT] : [CUR]).filter(Boolean);
   if (!PERS.length) return {err: SP.wk === "cur" ? "No matchup is in progress." : "No next matchup in the schedule."};
   const SLOTS = starterSlots();
-  const days = [], per = [], caps = [], parts = [];
+  const days = [], per = [], caps = [], parts = [], capAuto = [], capSet = [];
+  const ovr = spAdds();
   PERS.forEach((PR, k) => {
     const ds = [];
     for (let d = PR.start > d0 ? PR.start : d0; d <= PR.end; d = addDays(d, 1)) ds.push(d);
     const used = (lg.tx[mt] || {})[String(PR.id)] || 0;
-    caps.push(PR.adds == null ? 7 : Math.max(0, PR.adds - used));
+    const auto = PR.adds == null ? SP_ADDMAX : Math.max(0, PR.adds - used), ov = ovr[PR.id];
+    capAuto.push(auto); capSet.push(ov != null);
+    caps.push(ov != null ? ov : auto);
     parts.push({PR, T: teamWeek(lg, mt, ds, PR.id, SLOTS, today), n: ds.length, used});
     ds.forEach((d) => { days.push(d); per.push(k); });
   });
@@ -2500,7 +2514,7 @@ function planStream() {
     R.fa = PLAYERS.filter((f) => lg.owner[f.id] == null && !lg.wv[f.id] && f.s && !isAbsent(f) && !benched(f) && base5(f).some((s) => e.has(s)))
       .map((f) => ({f, tot: seasonLine(f).tot})).reduce((a, x) => (!a || x.tot > a.tot ? x : a), null);
   });
-  return {days, PER, PERS, per, caps, canMove, stuck, addsLeft, used, free, pool, cands, pick, slots: SLOTS.length, mem, SLOTS, before, b0, strats: list, options, choose, teamsFor,
+  return {days, PER, PERS, per, caps, capAuto, capSet, useds: parts.map((x) => x.used), canMove, stuck, addsLeft, used, free, pool, cands, pick, slots: SLOTS.length, mem, SLOTS, before, b0, strats: list, options, choose, teamsFor,
     irs, Xs, nIR, baseActs};
 }
 const ESPN_AB = Object.fromEntries(Object.entries(ETRI).map(([k, v]) => [v, k.toLowerCase()]));
@@ -2516,16 +2530,16 @@ function renderPlanner() {
   const lg = LGRES[L.id];
   if (lg && !lg._spRet) { lg._spRet = 1; loadReturns(lg).then(() => { SP.key = null; renderPlanner(); }); }
   const locked = dayLocked(todayET());
-  const key = JSON.stringify([L.id, myTeam(), SP.n, spMode(), [...SP.noMove].sort(), spSaved(), DATA_V, lg ? lg.at : 0, locked, Object.keys(OFF.players || {}).length, WM_V]);
+  const key = JSON.stringify([L.id, myTeam(), SP.n, spMode(), spAdds(), [...SP.noMove].sort(), spSaved(), DATA_V, lg ? lg.at : 0, locked, Object.keys(OFF.players || {}).length, WM_V]);
   document.querySelectorAll("#sp-n .chip").forEach((c) => c.setAttribute("aria-pressed", String(+c.dataset.n === SP.n)));
   // the "set up next week with this week's adds" box: only under Next one
   const pl = $("sp-prepl"), ci_ = spCurInfo();
   if (pl) {
     pl.hidden = SP.wk !== "next";
-    const can = !!(ci_ && ci_.open && ci_.left > 0);
+    const can = !!(ci_ && ci_.open);         // 0 adds left stays tickable: "Adds to use" can raise it
     $("sp-prep").checked = SP.prep && can; $("sp-prep").disabled = !can;
     pl.classList.toggle("off", !can);
-    $("sp-prepn").textContent = !ci_ ? "" : !ci_.open ? "(this week's moves are closed)" : !ci_.left ? "(no adds left this week)"
+    $("sp-prepn").textContent = !ci_ ? "" : !ci_.open ? "(this week's moves are closed)" : !ci_.left ? "(0 adds left this week — raise it under Adds to use)"
       : `(${ci_.left} left this week, ${ci_.days} day${ci_.days === 1 ? "" : "s"} to use ${ci_.left === 1 ? "it" : "them"})`;
   }
   const lockNote = $("sp-lock");
@@ -2544,6 +2558,18 @@ function renderPlanner() {
   const md0 = $("sp-mdays");
   if (P.err) { box.innerHTML = `<p class="note">${esc(P.err)}</p>`; $("sp-sum").textContent = ""; if (md0) md0.innerHTML = ""; return; }
   const nd = P.days.length;
+  // "Adds to use": one stepper per matchup in the plan
+  const ad = $("sp-adds");
+  if (ad) ad.innerHTML = P.PERS.map((PR, k) => {
+    const two = P.PERS.length > 1, nm = two ? (k ? "next week" : "this week") : spMode() === "next" ? "next matchup" : "this matchup";
+    const n = P.caps[k], set = P.capSet[k];
+    const how = PR.adds == null ? "no limit set in this league" : `ESPN limit ${PR.adds}, ${P.useds[k]} used`;
+    return `<span class="sp-add${set ? " set" : ""}" title="${esc(`${nm}: the planner may use ${n} add${n === 1 ? "" : "s"}. ${how} → ${P.capAuto[k]} left.${set ? " Your own number (auto = " + P.capAuto[k] + ")." : ""}`)}">` +
+      (two ? `<em>${nm}</em>` : "") +
+      `<button type="button" data-adp="${PR.id}" data-d="-1" aria-label="One fewer add"${n <= 0 ? " disabled" : ""}>&minus;</button>` +
+      `<b>${n}</b><button type="button" data-adp="${PR.id}" data-d="1" aria-label="One more add"${n >= SP_ADDMAX ? " disabled" : ""}>+</button>` +
+      `<small>${set ? `<button type="button" class="aut" data-adauto="${PR.id}" title="Back to ESPN's count">auto (${P.capAuto[k]})</button>` : `of ${P.capAuto[k]} left`}</small></span>`;
+  }).join("");
   // the days you can make a move: tap to rule one out (today drops off after the first tip-off)
   if (md0) md0.innerHTML = P.days.map((d, i) => {
     const capOut = P.caps[P.per[i]] <= 0, on = !SP.noMove.has(d) && !capOut;
@@ -2758,6 +2784,18 @@ function bindPlanner() {
     renderPlanner();
   });
   chips("sp-wk", "w", (v) => { SP.wk = v; SP.sel = null; SP.choice = {}; });
+  $("sp-adds").addEventListener("click", (e) => {
+    const a = e.target.closest("[data-adauto]");
+    if (a) spSetAdds(a.dataset.adauto, null);
+    else {
+      const b = e.target.closest("[data-adp]");
+      if (!b || b.disabled) return;
+      const k = SP.plan.PERS.findIndex((PR) => String(PR.id) === b.dataset.adp);
+      if (k < 0) return;
+      spSetAdds(b.dataset.adp, SP.plan.caps[k] + +b.dataset.d);
+    }
+    SP.sel = null; SP.choice = {}; renderPlanner();
+  });
   $("sp-prep").addEventListener("change", (e) => { SP.prep = e.target.checked; lsSet("fnba.v2.spprep", SP.prep); SP.sel = null; SP.choice = {}; renderPlanner(); });
   $("sp-out").addEventListener("change", (e) => {
     const io = e.target.closest("input[data-irout]");
