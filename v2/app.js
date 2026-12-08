@@ -2563,7 +2563,7 @@ function renderPlanner() {
   if (ad) ad.innerHTML = P.PERS.map((PR, k) => {
     const two = P.PERS.length > 1, nm = two ? (k ? "next week" : "this week") : spMode() === "next" ? "next matchup" : "this matchup";
     const n = P.caps[k], set = P.capSet[k];
-    const how = PR.adds == null ? "no limit set in this league" : `ESPN limit ${PR.adds}, ${P.useds[k]} used`;
+    const how = PR.adds == null ? "no limit set in this league" : `limit ${PR.adds}${PR.addsX != null ? ` (${PR.gameDays} game days ÷ 7 × ${PR.addsY} = ${PR.addsX.toFixed(2)})` : ""}, ${P.useds[k]} used`;
     return `<span class="sp-add${set ? " set" : ""}" title="${esc(`${nm}: the planner may use ${n} add${n === 1 ? "" : "s"}. ${how} → ${P.capAuto[k]} left.${set ? " Your own number (auto = " + P.capAuto[k] + ")." : ""}`)}">` +
       (two ? `<em>${nm}</em>` : "") +
       `<button type="button" data-adp="${PR.id}" data-d="-1" aria-label="One fewer add"${n <= 0 ? " disabled" : ""}>&minus;</button>` +
@@ -3476,8 +3476,12 @@ function matchupPeriods() {
     let n = 0;
     for (let d = p.start; d <= p.end; d = addDays(d, 1)) if (gameDays.has(d)) n++;
     p.gameDays = n;
-    // ESPN: adds per game day x game days, rounded down (assumed; scaled proportionally per ESPN)
-    p.adds = L.adds_day ? Math.floor(L.adds_day * n + 1e-9) : L.adds;
+    // ESPN (owner 12-08): limit = game days / 7 x the league's weekly adds, rounded to the nearest whole add.
+    // League 242568268's own history: every 6-game-day week (6/7 x 4 = 3.43) stopped at 3 adds while the same
+    // teams used 4 in full weeks, so ESPN does not round up; nearest is the owner's x/7*y (5 game days -> 3)
+    p.addsY = L.adds_day ? Math.round(L.adds_day * 7) : null;
+    p.addsX = L.adds_day ? n * p.addsY / 7 : null;
+    p.adds = L.adds_day ? Math.round(p.addsX + 1e-9) : L.adds;
   });
   return per;
 }
@@ -3722,7 +3726,7 @@ function renderWeek() {
   const lim = PER.adds;
   const addsLeft = (id) => (lim == null ? null : Math.max(0, lim - ((lg.tx[id] || {})[String(wk)] || 0)));
   const addsTip = L.adds_day
-    ? `Adds limit this matchup: ${lim} = ${(L.adds_day * 7).toFixed(0)}/7 per game day × ${PER.gameDays} game days, rounded down (ESPN scales the limit to the matchup's game days). Left = limit − adds used.`
+    ? `Adds limit this matchup: ${PER.gameDays} game days ÷ 7 × ${PER.addsY} adds a week = ${PER.addsX.toFixed(2)}, rounded to ${lim}. Left = limit − adds used.`
     : `Adds limit this matchup: ${lim}. Left = limit − adds used.`;
   const mt = myTeam();
   const over = we < today;
