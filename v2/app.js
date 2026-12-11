@@ -719,7 +719,9 @@ const teamPlayed = (tm) => { const l = META.last_game_day || ""; return (META.sc
 // tonight) hasn't played either, but that is injury, not the coach's choice.
 const benched = (p) => {
   if (!p || isAbsent(p) || teamPlayed(p.tm) < 3) return false;
-  const healthy = !off(p) && !(OFF.cleared && OFF.cleared[p.id]) && (!p.inj || p.inj === "ACTIVE");
+  // p.hb: the team games he just missed were mostly listed injuries (daily build), so he's coming back,
+  // not benched, even after his last listing ages off the live report (Dejounte Murray, 12-10)
+  const healthy = !off(p) && !(OFF.cleared && OFF.cleared[p.id]) && (!p.inj || p.inj === "ACTIVE") && !p.hb;
   return healthy ? !p.fresh || (p.rot != null && p.rot < ROT_MIN) : p.gp ? (p.rec || 0) < ROT_MIN : (p.mpg || 0) < ROT_NEW;
 };
 // Game-day status -> chance he plays THAT game, measured on the official
@@ -749,7 +751,7 @@ function rampFor(p) {
     .filter((d) => d > last && d >= back && !outOn(p, d) && statusPlay(p, d) >= 0.5);
   return (d) => { const i = up.indexOf(d); return i >= 0 && i < S.ramp.length ? S.ramp[i] : 1; };
 }
-const benchTip = (p) => (off(p) || (OFF.cleared && OFF.cleared[p.id]) || (p.inj && p.inj !== "ACTIVE")
+const benchTip = (p) => (p.hb || off(p) || (OFF.cleared && OFF.cleared[p.id]) || (p.inj && p.inj !== "ACTIVE")
   ? (p.gp ? `Barely playing: ${(p.rec || 0).toFixed(1)} min a game in the games he has played (on or just off the injury report, so his missed games aren't counted against him)`
     : `Hasn't played this season and wasn't projected for a real role (${(p.mpg || 0).toFixed(1)} MPG)`)
   : p.fresh && p.rot
