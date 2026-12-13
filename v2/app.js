@@ -4444,6 +4444,11 @@ function rosAt(p, T) {
     const geq = k / mpg0;
     bp = pbp.map((b, j) => (b * geq + cnt[j]) / (geq + gp));
   }
+  if (rook && R.rk_c && gp >= 5) {
+    // rookie_ros3.py: + rk_c FP/G (default scoring) once he has 5+ games, as a whole-line scale
+    const W = META.league.w, base = STATS.reduce((a, s2, i) => a + sl[i] * (W[s2] || 0), 0);
+    if (base > 0) sl = sl.map((v) => v * (1 + R.rk_c / base));
+  }
   const sched = (META.sched[p.tm] || []).map((g) => g[0]);
   const before = sched.filter((d) => d < T).length, left = sched.filter((d) => d >= T).length;
   // the engine's own availability prior + weight (players.json a0 / ha); older data: approximations

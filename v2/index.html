@@ -497,13 +497,20 @@ per-game value = ROS FP/G × healthy MPG / MPG       (rest-of-season totals unch
                k = 100 min if he is above his draft FP per minute, else 400
 MPG          = (g × draft MPG + minutes in his last 5 games) / (g + 5)
                g = 2 if his last-5 MPG is above his draft MPG, else 10
-availability = (10 × draft availability + games played) / (10 + team games so far)</div>
+availability = (10 × draft availability + games played) / (10 + team games so far)
+after 5 games: + 0.5 FP/G (rookies keep improving in-season)</div>
     <p>Rest-of-season error: 5.85 FP/G with the veteran setting, 5.31 with one rookie setting for everyone, 4.78 with the
       faster-when-beating-it rule (better in 22 of 25 test checkpoints). Rookies outplaying their projection by 20%+ had been
       under-projected by about 3 FP/G. What did <em>not</em> work: dropping the draft-day line entirely after 5, 8, 10, 15, 20 or
       30 games (every version worse &mdash; a handful of games is noisy, and rookies who start slowly often recover), separate
       settings by position, and counting games played while a key teammate sat for less (rookies do play about 2 more minutes in
-      those games, but the extra minutes largely stick). The ROS FP/G feeds:</p>
+      those games, but the extra minutes largely stick). Re-tested in Dec 2026: counting all of his games with recent ones
+      weighted more (13 of 25, not significant), letting the draft-day line fade as games pile up (worse at every speed) and
+      recent games counting more toward availability (15 of 25, not significant) all failed &mdash; and rookies running 20%+
+      ahead of their projection on both rate and minutes were projected about right on the test seasons (24.5 vs 24.1 actual).
+      What <em>did</em> show: rookies as a group finish above their projection, partly because the ones who struggle stop
+      playing, partly real growth; a flat +0.5 FP/G once he has 5 games cut the error from 4.78 to 4.63 (23 of 25). The ROS
+      FP/G feeds:</p>
     <div class="formula">ROS points = ROS FP/G × availability × games left
            + injury boost (section 5)
 games left = his team's remaining games
@@ -834,6 +841,6 @@ past trades:
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="drawer" id="drawer" role="dialog" aria-modal="true"></div></div>
-<script src="app.js?v=0768766bc8"></script>
+<script src="app.js?v=ef1471188f"></script>
 </body>
 </html>
