@@ -1347,17 +1347,31 @@ function adjLine(p, M, box) {
 const ESPN_SITE = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/";
 const ETRI = {GS: "GSW", NY: "NYK", SA: "SAS", NO: "NOP", UTAH: "UTA", WSH: "WAS"};
 let LIVE_AT = {};
-async function espnSite(path, q) {
-  // ESPN's CDN can cache an empty body for one exact URL -> vary the query string
+// ESPN site API, gently (2026-12-12: ESPN's edge answered this machine's address with "Access Denied" after the
+// site's bursts of scoreboard reads). One shared reply per URL: callers asking within maxAge (default 20 s) get the
+// same answer, and concurrent asks share one request. A refused or unreachable request pauses every ESPN site read
+// for ESPN_PAUSE instead of retrying. The query-string variants are only for ESPN's CDN caching an EMPTY 200 body.
+const ESPN_C = {}, ESPN_PAUSE = 120e3;
+let ESPN_HOLD = 0;
+async function espnSiteRaw(path, q) {
   for (const extra of ["", "&lang=en&region=us", "&region=us"]) {
-    try {
-      const r = await fetch(ESPN_SITE + path + "?" + q + extra, {cache: "no-store"});
-      if (!r.ok) continue;
-      const j = await r.json();
-      if (j && Object.keys(j).length) return j;
-    } catch (e) { /* try the next variant */ }
+    if (Date.now() < ESPN_HOLD) return null;
+    let r;
+    try { r = await fetch(ESPN_SITE + path + "?" + q + extra, {cache: "no-store"}); }
+    catch (e) { ESPN_HOLD = Date.now() + ESPN_PAUSE; return null; }   // a refusal (no CORS header) lands here too
+    if (r.status === 403 || r.status === 429) { ESPN_HOLD = Date.now() + ESPN_PAUSE; return null; }
+    if (!r.ok) return null;
+    try { const j = await r.json(); if (j && Object.keys(j).length) return j; } catch (e) { /* empty body: next variant */ }
   }
   return null;
+}
+function espnSite(path, q, maxAge = 20e3) {
+  const k = path + "?" + q, c = ESPN_C[k];
+  if (c && c.p) return c.p;
+  if (c && Date.now() - c.at < maxAge) return Promise.resolve(c.j);
+  const p = espnSiteRaw(path, q).then((j) => { ESPN_C[k] = {at: Date.now(), j}; return j; });
+  ESPN_C[k] = {at: c ? c.at : 0, j: c ? c.j : null, p};
+  return p;
 }
 function liveDays() {
   const today = todayET(), lo = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10);
@@ -3090,7 +3104,44 @@ function eligFromPos(pos) {              // ESPN position names -> slot ids
   });
   return [...s];
 }
-const todayET = () => new Intl.DateTimeFormat("en-CA", {timeZone: "America/New_York"}).format(new Date());
+// THE GAME DAY (owner 12-12: "a game with 2 min left and the site says those games are over because it's the
+// next day"). A late West-coast tip runs past midnight ET; until that night's last game ends, "today" stays the
+// night's date everywhere (Live, My week, Recap, Waivers, the planner). Checked only before SLATE_H am ET, from
+// ESPN's scoreboard for the previous date: open = a game in progress, or scheduled and past its tip time.
+const SLATE = {}, SLATE_H = 6;
+const etNow = () => {
+  const f = new Intl.DateTimeFormat("en-CA", {timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23"}).formatToParts(new Date());
+  const g = (t) => (f.find((x) => x.type === t) || {}).value;
+  return {d: `${g("year")}-${g("month")}-${g("day")}`, h: +g("hour") % 24};
+};
+function loadSlate(d) {
+  const s = SLATE[d];
+  if (s && (s.pending || Date.now() - s.at < 60e3)) return;
+  const was = s ? s.open : undefined;
+  SLATE[d] = {pending: true, open: !!was, at: s ? s.at : 0};
+  espnSite("scoreboard", "dates=" + d.replace(/-/g, ""), 30e3).then((j) => {
+    const ev = (j && j.events) || [];
+    // scoreboard unreadable: assume last night may still be on until 3 am ET if it had games (the latest
+    // tips are ~10:30 pm ET; even with overtime they end by ~1:30)
+    const open = j ? ev.some((e) => { const st = ((e.status || {}).type || {}).state; return st === "in" || (st === "pre" && Date.parse(e.date) < Date.now()); })
+      : etNow().h < 3 && nbaGamesOn(d) > 0;
+    SLATE[d] = {open, at: Date.now()};
+    // the day moved under the page (first read finds last night still on, or its last game just ended):
+    // reload the league for the right scoring period, as at tip-off, and redraw
+    if ((was === undefined ? open : was !== open) && META) {
+      Object.keys(LGDATA).forEach((k) => delete LGDATA[k]);
+      refreshLeagueData();
+      renderAll();
+    }
+  });
+}
+const todayET = () => {
+  const {d, h} = etNow();
+  if (h >= SLATE_H) return d;
+  const y = addDays(d, -1), s = SLATE[y];
+  loadSlate(y);                                  // no-op while fresh (< 1 min) or in flight
+  return s && s.open ? y : d;
+};
 const outKey = (wk) => `fnba.v2.week.${L.key}.${wk}`;
 function weekMarks(wk) {
   try { return JSON.parse(localStorage.getItem(outKey(wk)) || "{}") || {}; } catch (e) { return {}; }
@@ -5288,28 +5339,49 @@ function schedSyncDays() {
   for (let d = t; d <= end && out.length < 28; d = addDays(d, 1)) out.push(d);
   return out;
 }
-function schedSync() {
+// one day's ESPN scoreboard -> the regular-season games on it (away@home), whether a Cup TBD game is listed, and
+// whether an unknown team code appeared (then the day is left alone)
+function sbDay(j) {
+  if (!j || !Array.isArray(j.events)) return null;
+  const S = META.sched, ev = [];
+  let bad = false, tbd = false;
+  j.events.forEach((e) => {
+    if (!e.season || e.season.type !== 2) return;
+    const c = (e.competitions || [])[0] || {};
+    if ((c.type || {}).abbreviation === "CC") return;              // Cup Championship: not a regular-season game
+    const side = {};
+    (c.competitors || []).forEach((x) => { side[x.homeAway] = ETRI[x.team.abbreviation] || x.team.abbreviation; });
+    if (side.home === "TBD" || side.away === "TBD") { tbd = true; return; }
+    if (!side.home || !side.away) return;
+    if (!S[side.home] || !S[side.away]) { bad = true; return; }
+    ev.push(side.away + "@" + side.home);
+  });
+  return {ev, tbd, bad};
+}
+// Each day's result is kept in this browser for SBS_TTL (Refresh: 30 min), so a page load doesn't re-read three
+// weeks of scoreboards; missing days are read 4 at a time, not all at once.
+const SBS_KEY = "fnba.v2.sbsync", SBS_TTL = 6 * 3600e3;
+function schedSync(force) {
   if (SCHED.p) return SCHED.p;
-  const days = schedSyncDays();
-  SCHED.p = Promise.all(days.map((d) => espnSite("scoreboard", "dates=" + d.replace(/-/g, "")))).then((js) => {
+  const days = schedSyncDays(), ttl = force ? 30 * 60e3 : SBS_TTL;
+  const C = lsGet(SBS_KEY, {}) || {}, now = Date.now();
+  Object.keys(C).forEach((d) => { if (!days.includes(d) || now - C[d].at > SBS_TTL) delete C[d]; });
+  const need = days.filter((d) => !C[d] || now - C[d].at > ttl);
+  SCHED.p = (async () => {
+    for (let i = 0; i < need.length && Date.now() >= ESPN_HOLD; i += 4) {
+      const js = await Promise.all(need.slice(i, i + 4).map((d) => espnSite("scoreboard", "dates=" + d.replace(/-/g, ""), 60e3)));
+      js.forEach((j, k) => { const x = sbDay(j); if (x) C[need[i + k]] = Object.assign(x, {at: Date.now()}); });
+    }
+    lsSet(SBS_KEY, C);
+    return days.map((d) => C[d] || null);
+  })().then((xs) => {
     const S = META.sched, changed = [];
     SCHED.tbd = new Set();
     days.forEach((d, i) => {
-      const j = js[i];
-      if (!j || !Array.isArray(j.events)) return;
-      const ev = [];
-      let bad = false;
-      j.events.forEach((e) => {
-        if (!e.season || e.season.type !== 2) return;
-        const c = (e.competitions || [])[0] || {};
-        if ((c.type || {}).abbreviation === "CC") return;          // Cup Championship: not a regular-season game
-        const side = {};
-        (c.competitors || []).forEach((x) => { side[x.homeAway] = ETRI[x.team.abbreviation] || x.team.abbreviation; });
-        if (side.home === "TBD" || side.away === "TBD") { SCHED.tbd.add(d); return; }
-        if (!side.home || !side.away) return;
-        if (!S[side.home] || !S[side.away]) { bad = true; return; }
-        ev.push(side.away + "@" + side.home);
-      });
+      const x = xs[i];
+      if (!x) return;
+      if (x.tbd) SCHED.tbd.add(d);
+      const {ev, bad} = x;
       const cur = [];
       Object.entries(S).forEach(([t, g]) => g.forEach((x) => { if (x[0] === d && x[2]) cur.push(x[1] + "@" + t); }));
       if (bad || (!ev.length && cur.length)) return;
@@ -5323,7 +5395,8 @@ function schedSync() {
     const before = JSON.stringify(cupState());
     cupFill();
     const cupMoved = JSON.stringify(cupState()) !== before;
-    Object.assign(SCHED, {at: Date.now(), changed, days: days.length, p: null});
+    const got = xs.filter(Boolean).map((x) => x.at);   // "checked at" = the oldest day's read
+    Object.assign(SCHED, {at: got.length ? Math.min(...got) : 0, changed, days: days.length, p: null});
     if (changed.length || cupMoved) { setTeamLeft(); BC = null; SP.key = null; }
     return changed.length + (cupMoved ? 1 : 0);
   }).catch(() => { SCHED.p = null; return 0; });
@@ -5354,7 +5427,7 @@ function reloadData() {
     Object.assign(WK, {mm: null, mmP: null});
     renderAll();
     loadReturns2().then(renderAll);
-    schedSync().then((n) => { if (n) renderAll(); if (!$("tab-sched").hidden) renderSchedule(); });
+    schedSync(true).then((n) => { if (n) renderAll(); if (!$("tab-sched").hidden) renderSchedule(); });
     return refreshLeagueData();                        // rosters + adds used, so "Updated" means they are in
   });
 }
@@ -5482,7 +5555,7 @@ fetchData(false)
     initTips();
     initPhone();
     // console hooks used to verify the math (harmless for visitors)
-    window.FNBA_DEBUG = {live: () => ({LV, renderLive, liveGames}), wl: WL, rcl: RCL, rc: RC, weekVsProj, wkLeft, relg: () => { Object.keys(LGDATA).forEach((k) => delete LGDATA[k]); return espnLeague(L); }, sw: () => ({lg: LGRES[L.id], L, teamWeek, renderWeek, espnBase, startWeek, weekVsProj, rosAt, outAt, espnPeriod, starterSlots, GAMES, BYID, STATS, fpg, todayET}), boosts: () => computeBoosts(), lock: LOCK, sp: SP, rerender: () => renderWaivers(), rosAt: (id, T) => rosAt(BYID[id], T), seasonLine: (id) => seasonLine(BYID[id]), loadGames,
+    window.FNBA_DEBUG = {slate: SLATE, today: () => todayET(), espnC: ESPN_C, hold: () => ESPN_HOLD, unhold: () => { ESPN_HOLD = 0; }, live: () => ({LV, renderLive, liveGames}), wl: WL, rcl: RCL, rc: RC, weekVsProj, wkLeft, relg: () => { Object.keys(LGDATA).forEach((k) => delete LGDATA[k]); return espnLeague(L); }, sw: () => ({lg: LGRES[L.id], L, teamWeek, renderWeek, espnBase, startWeek, weekVsProj, rosAt, outAt, espnPeriod, starterSlots, GAMES, BYID, STATS, fpg, todayET}), boosts: () => computeBoosts(), lock: LOCK, sp: SP, rerender: () => renderWaivers(), rosAt: (id, T) => rosAt(BYID[id], T), seasonLine: (id) => seasonLine(BYID[id]), loadGames,
       plan: (o) => { Object.assign(SP, o, {key: null}); const P = planStream();
         const pk = (m) => ({id: m.id, n: m.n, elig: m.elig, w: m.w, val: m.dv.map((x) => x.val), play: m.dv.map((x) => x.play), ok: !!m.ok});
         return {SLOTS: P.SLOTS, nd: P.days.length, addsLeft: P.addsLeft, caps: P.caps, free: P.free, n: SP.n,
