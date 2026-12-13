@@ -821,6 +821,7 @@ td.lk-cell { font-weight: 750; color: var(--accent); }
 .sc-score summary { cursor: pointer; }
 .sc-score .tablewrap { max-width: 40rem; }
 td .sub.slp { display: block; font-size: .7rem; color: var(--muted); white-space: nowrap; }
+td .sub.tgm { display: block; font-size: .7rem; color: var(--warn); white-space: nowrap; }   /* Waivers ROS cell: FP per team game incl. healthy DNPs */
 
 /* My week: scored vs expected this week */
 #wk-detail th.wkvp { white-space: normal; line-height: 1.25; vertical-align: bottom; min-width: 7.5rem; }

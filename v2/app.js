@@ -1950,7 +1950,7 @@ function renderWaivers(only) {
       (r.inj ? `<td class="l grp injcol" title="${esc(boostTip(r.boost) + (r.injN < r.ng ? `\nBoosted in ${r.injN} of his ${r.ng} games in this window (the rest come after a return)` : ""))}">` +
         `<b class="pos-up">+${r.inj.toFixed(1)}</b>${r.ng > 1 && !WV.ros ? `<span class="dim inj-pg">${r.injPg.toFixed(1)}/g${r.injN < r.ng ? ` · ${r.injN} of ${r.ng} games` : ""}</span>` : ""}` +
         `<span class="sub">${esc(r.boost.parts.map((x) => surname(x.name)).join(", "))} out</span></td>` : `<td class="grp injcol"></td>`) +
-      `<td class="grp">${fx(r.fp)}${r.hf < 0.9 ? `<span class="sub" title="${esc(`${fx(r.fp)} is per game he plays. Counting the games he sat while healthy (DNPs as 0): ${fx(r.p.mh)} min per healthy team game vs ${fx(r.p.mpg)} when he plays, so ${fx(r.fp * r.hf)} FP per game is what the projection uses`)}">${fx(r.fp * r.hf)} / team game</span>` : ""}${r.slp != null ? `<span class="sub slp" title="Sleeper&rsquo;s projection (Rotowire) for these ${r.slpN} game${r.slpN > 1 ? "s" : ""}, per game, under your scoring. A benchmark: our numbers never use it">Sleeper ${fx(r.slp)}</span>` : ""}</td><td>${fx(r.now)}</td><td>${fx(r.adjFp)}</td>` +
+      `<td class="grp">${fx(r.fp)}${r.hf < 0.9 ? `<span class="sub tgm" title="${esc(`${fx(r.fp)} is per game he plays. Counting the games he sat while healthy (DNPs as 0): ${fx(r.p.mh)} min per healthy team game vs ${fx(r.p.mpg)} when he plays, so ${fx(r.fp * r.hf)} FP per game is what the projection uses`)}">${fx(r.fp * r.hf)} per team game</span>` : ""}${r.slp != null ? `<span class="sub slp" title="Sleeper&rsquo;s projection (Rotowire) for these ${r.slpN} game${r.slpN > 1 ? "s" : ""}, per game, under your scoring. A benchmark: our numbers never use it">Sleeper ${fx(r.slp)}</span>` : ""}</td><td>${fx(r.now)}</td><td>${fx(r.adjFp)}</td>` +
       `<td class="${r.luck == null ? "" : r.luck >= 1 ? "pos-dn" : r.luck <= -1 ? "pos-up" : ""}">${sg(r.luck)}</td>` +
       `<td class="grp ${r.risk ? "" : "dim"}" title="${b2 ? `Sat ${b2[0]} of ${b2[1]} second nights (last season + this)` : "No second nights on record"}">${r.listed ? "your list" : Math.round(r.psit * 100) + "%"}</td>` +
       `<td class="dim">${p.own != null ? p.own.toFixed(0) : "-"}</td></tr>`;
@@ -4447,9 +4447,19 @@ function rosAt(p, T) {
   const sched = (META.sched[p.tm] || []).map((g) => g[0]);
   const before = sched.filter((d) => d < T).length, left = sched.filter((d) => d >= T).length;
   // the engine's own availability prior + weight (players.json a0 / ha); older data: approximations
-  const av0 = p.a0 != null ? p.a0 : p.pre_gp ? Math.min(1, p.pre_gp / 82) : (p.av || 0.8);
+  let av0 = p.a0 != null ? p.a0 : p.pre_gp ? Math.min(1, p.pre_gp / 82) : (p.av || 0.8);
   const h = p.ha != null ? p.ha : rook ? (R.rk_h || 10) : (R.h || 20);
-  const av = Math.min(1, (av0 * h + gp) / (h + before));
+  let av = Math.min(1, (av0 * h + gp) / (h + before));
+  if (p.aH) {
+    // ros_rework.py: each team game weighted 0.5^(team games ago / H); a known opening
+    // absence is undone only once he has played (before his debut: the docked prior)
+    let td = sched.filter((d) => d < T);
+    if (p.af) { if (p.af < T) td = td.filter((d) => d >= p.af); else if (p.a0d != null) av0 = p.a0d; }
+    const pd = new Set(rows.filter((r) => (r[C.min] || 0) > 0).map((r) => r[C.d]));
+    let num = 0, den = 0;
+    td.forEach((d, i) => { const w = Math.pow(0.5, (td.length - 1 - i) / p.aH); den += w; if (pd.has(d)) num += w; });
+    av = Math.min(1, (av0 * h + num) / (h + den));
+  }
   withX(sl, p.xr);
   return {fp: fpg(sl, bp), av, left, tot: fpg(sl, bp) * av * left, approx, sl, bp};
 }
@@ -5563,8 +5573,10 @@ function fetchData(bust) {
 }
 // Sleeper's per-game projections (Rotowire): a benchmark shown next to ours, never an input
 let SLP = {};
-// Sleeper's projected fantasy points for his game on date d, under the active league (null if none)
+// Sleeper's projected fantasy points for his game on date d, under the active league (null if none).
+// Owner 12-13: show a platform's projection only in that platform's leagues (no Sleeper line in ESPN leagues).
 function slpFP(id, d) {
+  if (!L || L.platform !== "sleeper") return null;
   const g = (SLP[id] || []).find((x) => x[0] === d);
   return g ? fpg(g.slice(2, 2 + STATS.length), [g[2 + STATS.length] || 0, g[3 + STATS.length] || 0, 0]) : null;
 }

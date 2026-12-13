@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..900&family=Barlow:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
-<link rel="stylesheet" href="app.css?v=1cde117f82">
+<link rel="stylesheet" href="app.css?v=93106b808d">
 </head>
 <body>
 <header class="top">
@@ -453,10 +453,27 @@ rate(stat) = (draft rate × k + weighted season total) / (k + weighted minutes)
              k = 300 min if his weighted FP per minute is above the draft line, else 1,000
 MPG        = (g × draft MPG + weighted minutes) / (g + weighted games)
              g = 1 if his weighted MPG is above the draft MPG, else 10
-availability: unchanged (20 games)</div>
+availability: see &ldquo;Games played, reworked&rdquo; below</div>
     <p>Rest-of-season error on the test seasons fell from 3.99 to 3.78 FP/G, better in all 25 test checkpoints. The asymmetry is
       the big part (3.81 on its own): a veteran outplaying his projection is usually telling you something, while a slow start
       mostly comes back. Giving each stat its own speed (rebounds faster, steals slower) tied the old rule and was not used.</p>
+    <p><strong>Games played, reworked (Dec 2026).</strong> Two fixes to availability (the share of his team&rsquo;s remaining games he
+      is expected to play), each written down before it was tested on the same seasons:</p>
+    <div class="formula">each team game's weight = 0.5 ^ (team games ago / 10)
+availability = (10 × draft availability + weighted games played)
+             / (10 + weighted team games)
+known opening absence (out at the start, e.g. surgery): once he has played,
+  draft availability = the line BEFORE the absence was taken off,
+  and only team games from his debut on count</div>
+    <p>The second one fixes a double count: a player known to miss the start had his draft-day games cut for it, then that cut share was
+      charged against every remaining game <em>and</em> the missed games counted again. For those players (2021&ndash;26) the error in
+      games played fell from 0.240 to 0.183 of remaining games, better in 22 of 25 test checkpoints (Brandon Ingram: 7 of 8 since his
+      return, 0.39 &rarr; 0.79). Recent games counting more is a small gain overall (13 of 25, just past the bar), mostly for players
+      who missed a stretch and are back: they had been projected for 65% of the rest, played 76%, now 72%. It cuts the other way for
+      a player missing games right now. Together: better in 19 of 25 test checkpoints. Not changed: a player who is out now still counts
+      from his expected return (that beat counting every game, 19 of 25), and a player well under his projected FP/G is <em>not</em>
+      trusted faster &mdash; players 5+ FP/G under their projection were projected about right (&minus;0.2 FP/G), and faster trust didn&rsquo;t
+      help (15 of 25, not significant).</p>
     <p><strong>Games he sits while healthy (Nov 2026).</strong> The MPG above averages over games he <em>played</em>, but Waivers,
       the streaming planner, My week and Live count a value for every game he isn&rsquo;t on the injury report for &mdash; so a player
       who keeps getting a coach&rsquo;s DNP was credited his full minutes every night. Tested (plan written first) on the official
@@ -792,7 +809,7 @@ past trades:
         steals, blocks, threes, games); ESPN is better on stars and slightly better on minutes.</li>
       <li>Game by game against Sleeper&rsquo;s projections (Rotowire): the <strong>Projection scorecard</strong> on the Projections tab.
         Both projections are saved each morning before tip-off and graded on the games played, stat by stat and in fantasy points.
-        It started on Nov 8, 2026; Sleeper&rsquo;s earlier numbers were edited after the games, so they aren&rsquo;t graded.</li>
+        It started on Nov 8, 2026; Sleeper&rsquo;s earlier numbers were edited after the games, so they aren&rsquo;t graded. In Sleeper leagues, Waivers and My week also show Sleeper&rsquo;s number for each game next to ours; ESPN leagues don&rsquo;t show it.</li>
       <li>The FantasyPros expert consensus is still about 1 point ahead per season on draft value, mostly from earlier injury and
         role news; ESPN&rsquo;s published rankings are about even.</li>
       <li>In-season, the draft-day prior stops mattering after about five games.</li>
@@ -817,6 +834,6 @@ past trades:
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="drawer" id="drawer" role="dialog" aria-modal="true"></div></div>
-<script src="app.js?v=660d2ae8c0"></script>
+<script src="app.js?v=0768766bc8"></script>
 </body>
 </html>
