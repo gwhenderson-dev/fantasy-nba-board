@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..900&family=Barlow:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
-<link rel="stylesheet" href="app.css?v=0bee8d2823">
+<link rel="stylesheet" href="app.css?v=1cde117f82">
 </head>
 <body>
 <header class="top">
@@ -333,11 +333,18 @@
   <section class="panel" id="tab-sched" hidden>
     <h1>NBA schedule</h1>
     <div class="controls">
-      <div class="ctl"><label for="sc-week">Week</label><select id="sc-week"></select></div>
-      <div class="ctl"><span class="lbl">Plays on</span><div class="chips" id="sc-days"></div></div>
+      <div class="ctl"><span class="lbl">View</span><div class="chips" id="sc-view"><button type="button" class="chip" data-v="week">One week</button><button type="button" class="chip" data-v="season">Whole season</button></div></div>
+      <div class="ctl" id="sc-wkctl"><label for="sc-week">Week</label><select id="sc-week"></select></div>
+      <div class="ctl" id="sc-dayctl"><span class="lbl">Plays on</span><div class="chips" id="sc-days"></div></div>
       <span class="count" id="sc-count"></span>
     </div>
-    <div class="legend" aria-label="Key"><span class="lg-i"><span class="sc-g a"><i>@</i>ORL</span> away at Orlando</span><span class="lg-i"><span class="sc-g h">ORL</span> home vs Orlando</span><span class="lg-i"><span class="sc-no">–</span> no game</span>
+    <div class="legend" id="sc-leg-s" aria-label="Key" hidden><span class="lg-i">Each cell = that team&rsquo;s games that week, coloured against the other 29 teams the same week:</span>
+      <span class="lg-i"><span class="sc-pc" style="background:color-mix(in srgb, var(--red) 55%, transparent)">2</span> fewest</span>
+      <span class="lg-i"><span class="sc-pc" style="background:color-mix(in srgb, var(--red) 22%, transparent)">3</span> below the middle</span>
+      <span class="lg-i"><span class="sc-pc">3</span> the middle (50th percentile)</span>
+      <span class="lg-i"><span class="sc-pc" style="background:color-mix(in srgb, var(--good) 22%, transparent)">4</span> above</span>
+      <span class="lg-i"><span class="sc-pc" style="background:color-mix(in srgb, var(--good) 55%, transparent)">5</span> most</span></div>
+    <div class="legend" id="sc-leg-w" aria-label="Key"><span class="lg-i"><span class="sc-g a"><i>@</i>ORL</span> away at Orlando</span><span class="lg-i"><span class="sc-g h">ORL</span> home vs Orlando</span><span class="lg-i"><span class="sc-no">–</span> no game</span>
       <span class="lg-i"><span class="sc-gn hi">4</span> 4+ games this week</span><span class="lg-i"><span class="sc-gn lo">2</span> 2 or fewer</span>
       <span class="lg-i"><span class="sc-lt">7</span> lightest night of the week</span><span class="lg-i">striped columns = start of next week</span></div>
     <div class="tablewrap" style="max-height:none"><table id="sc-table"><thead></thead><tbody></tbody></table></div>
@@ -771,7 +778,7 @@ past trades:
     <h3>Schedule tab</h3>
     <p>Every NBA team&rsquo;s games in the chosen fantasy week (Monday to Sunday), plus next week&rsquo;s Monday and Tuesday:
       &ldquo;@ORL&rdquo; is a game at Orlando, &ldquo;ORL&rdquo; a home game against Orlando. The top row counts the games each day;
-      &ldquo;Plays on&rdquo; keeps only the teams that play on every day you pick. From the official NBA schedule, checked against ESPN&rsquo;s schedule every morning and again whenever you open the site or press Refresh (the next three weeks): NBA Cup extra games, knockout games once their teams are known, and moved or postponed games show up there and in every count of games (Waivers, the planner, My week, rest-of-season points). The Cup final doesn&rsquo;t count as a regular-season game and is left out. Every team plays 82, so each Cup team still one short (the eight quarterfinalists, until the semifinals and the losers&rsquo; extra game are set) gets a gold <b>TBD</b> game on the day ESPN lists the semifinals (Tue Dec 8; ESPN says it may be Wed Dec 9). It counts in Waivers, the planner and My week with no matchup adjustment, and the real game replaces it once ESPN names the teams.</p>
+      &ldquo;Plays on&rdquo; keeps only the teams that play on every day you pick. From the official NBA schedule, checked against ESPN&rsquo;s schedule every morning and again whenever you open the site or press Refresh (the next three weeks): NBA Cup extra games, knockout games once their teams are known, and moved or postponed games show up there and in every count of games (Waivers, the planner, My week, rest-of-season points). The Cup final doesn&rsquo;t count as a regular-season game and is left out. Every team plays 82, so each Cup team still one short (the eight quarterfinalists, until the semifinals and the losers&rsquo; extra game are set) gets a gold <b>TBD</b> game on the day ESPN lists the semifinals (Tue Dec 8; ESPN says it may be Wed Dec 9). It counts in Waivers, the planner and My week with no matchup adjustment, and the real game replaces it once ESPN names the teams. <b>Whole season</b> switches the grid to weeks across and teams down: each cell is that team&rsquo;s games that week, coloured against the other 29 teams the same week. The colour comes from the team&rsquo;s percentile: teams with fewer games plus half the teams tied with it, out of 30. The 50th percentile is white, and the colour deepens toward red (fewest) or green (most) the further it is from the middle, so the same 3 games is green in a week when most teams play 2 and red in one when most play 4. <b>Left</b> (games from today to the end of your fantasy season) and <b>Playoffs</b> (games in your fantasy playoff weeks) are coloured the same way.</p>
     <h3>Team defence tab</h3>
     <p>Fantasy points each team gives up per game to guards, forwards and centres (position = a player&rsquo;s first ESPN position), season
       to date, ranked 1 (gives up the fewest, toughest) to 30 (the most, easiest): green = the 15 easiest, red = the 10 toughest. Pace and
@@ -810,6 +817,6 @@ past trades:
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="drawer" id="drawer" role="dialog" aria-modal="true"></div></div>
-<script src="app.js?v=b3856f872a"></script>
+<script src="app.js?v=660d2ae8c0"></script>
 </body>
 </html>

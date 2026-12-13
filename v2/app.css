@@ -643,6 +643,7 @@ select { max-width: 100%; }
 #sc-table .sc-dt { display: block; font-size: .68rem; font-weight: 500; color: var(--muted); text-transform: none; letter-spacing: 0; }
 #sc-table .sc-gc { text-align: center; border-left: 1px solid var(--rule2); }
 #sc-table tr.sc-tot th { top: auto; position: static; font-size: .8rem; font-weight: 700; color: var(--ink); background-color: var(--band); border-bottom: 2px solid var(--rule2); }
+#sc-table tr.sc-tot th.stk { position: sticky; left: 0; z-index: 2; }   /* the per-day / average row keeps its label frozen too */
 #sc-table td.sc-team { font-weight: 620; }
 #sc-table td.sc-team .name { cursor: default; }
 #sc-table td.sc-team .sp-logo { width: 20px; height: 20px; margin-right: .45rem; vertical-align: -5px; }
@@ -659,6 +660,21 @@ select { max-width: 100%; }
 .sc-gn.lo { background: var(--warn-bg); color: var(--warn); }
 .sc-lt { display: inline-block; min-width: 1.5rem; border-radius: 6px; background: var(--good-bg); color: var(--good); font-weight: 750; padding: 0 .3rem; }
 .sc-ab { display: none; }
+/* season view: weeks across, cells coloured by percentile within the week */
+#sc-table.sc-season th.sc-w, #sc-table.sc-season td.sc-w { text-align: center; min-width: 2.6rem; padding-left: .2rem; padding-right: .2rem; border-left: 1px solid var(--rule2); }
+#sc-table.sc-season th.sc-w.wkb, #sc-table.sc-season td.sc-w.wkb { border-left: 3px solid var(--rule2); }
+#sc-table.sc-season th.sc-t, #sc-table.sc-season td.sc-t { text-align: center; min-width: 3.6rem; }
+#sc-table.sc-season th.grp, #sc-table.sc-season td.grp { border-left: 1px solid var(--rule2); }
+#sc-table.sc-season td.sc-t + td.sc-w, #sc-table.sc-season th.sc-t + th.sc-w { border-left: 3px solid var(--rule2); }
+#sc-table.sc-season thead th.sc-w, #sc-table.sc-season thead th.sc-t { line-height: 1.15; vertical-align: bottom; border-bottom: 2px solid var(--rule2); }
+#sc-table.sc-season th.sc-w.past { opacity: .5; }
+#sc-table.sc-season td.sc-w.past .sc-pc { opacity: .55; }
+#sc-table.sc-season th.sc-w.after, #sc-table.sc-season td.sc-w.after { opacity: .45; }
+#sc-table.sc-season tr:first-child th.sc-w.today { box-shadow: inset 0 3px 0 var(--accent); }
+#sc-table.sc-season th.sc-w.today .sc-tag { color: var(--accent); }
+#sc-table.sc-season tr.sc-tot th { font-weight: 600; color: var(--muted); }
+.sc-pc { display: inline-block; min-width: 1.4rem; font-weight: 720; color: var(--ink); text-align: center; border-radius: 5px; }
+.legend .sc-pc { padding: 0 .35rem; box-shadow: inset 0 0 0 1px var(--rule); }
 @media (max-width: 640px) {
   .sc-full { display: none; }
   .sc-ab { display: inline; }

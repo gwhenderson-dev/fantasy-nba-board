@@ -4759,8 +4759,71 @@ const TEAM_NAMES = {ATL: "Atlanta Hawks", BKN: "Brooklyn Nets", BOS: "Boston Cel
   MIA: "Miami Heat", MIL: "Milwaukee Bucks", MIN: "Minnesota Timberwolves", NOP: "New Orleans Pelicans", NYK: "New York Knicks",
   OKC: "Oklahoma City Thunder", ORL: "Orlando Magic", PHI: "Philadelphia 76ers", PHX: "Phoenix Suns", POR: "Portland Trail Blazers",
   SAC: "Sacramento Kings", SAS: "San Antonio Spurs", TOR: "Toronto Raptors", UTA: "Utah Jazz", WAS: "Washington Wizards"};
-const SC = {week: null, days: new Set(), sort: "tm", dir: 1};
+const SC = {week: null, days: new Set(), sort: "tm", dir: 1, view: lsGet("fnba.v2.scview", "week") === "season" ? "season" : "week"};
+// Season view (owner 12-13): weeks across, teams down, each cell = games that week, coloured by the
+// team's percentile among the 30 teams THAT week (mid-rank: below + half the ties, over 30), so the
+// 50th percentile is white and the colour deepens toward the fewest (red) or the most (green).
+// A 14-day week (All-Star break) is compared only with itself, so it colours fairly too.
+function pctRank(vals) {                         // value -> mid-rank percentile 0..1
+  const n = vals.length, out = new Map();
+  new Set(vals).forEach((v) => { let lo = 0, eq = 0; vals.forEach((x) => { if (x < v) lo++; else if (x === v) eq++; });
+    out.set(v, (lo + eq / 2) / n); });
+  return out;
+}
+function pctStyle(p) {                            // 0.5 = no colour; 0 / 1 = deepest red / green
+  const d = (p - 0.5) * 2, a = Math.round(Math.min(1, Math.abs(d)) * 60);
+  return a < 6 ? "" : ` style="background:color-mix(in srgb, var(${d < 0 ? "--red" : "--good"}) ${a}%, transparent)"`;
+}
+function renderSeasonSched() {
+  const W = META.weeks, today = todayET(), end = seasonEnd();
+  const MP = matchupPeriods();
+  const per = (n) => MP.find((q) => q.weeks.includes(n));
+  const game = {};
+  Object.entries(META.sched).forEach(([tm, gs]) => { game[tm] = gs.map((g) => g[0]); });
+  const T = Object.keys(game);
+  const cnt = (tm, a, b) => game[tm].filter((d) => d >= a && d <= b).length;
+  const cols = W.map((w) => { const v = {}; T.forEach((tm) => { v[tm] = cnt(tm, w[1], w[2]); });
+    const p = per(w[0]); return {k: "w" + w[0], w, v, pr: pctRank(T.map((tm) => v[tm])), p, after: !p, past: w[2] < today, now: w[1] <= today && today <= w[2]}; });
+  const tot = (k, f) => { const v = {}; T.forEach((tm) => { v[tm] = f(tm); }); return {k, v, pr: pctRank(T.map((tm) => v[tm]))}; };
+  const rest = tot("rest", (tm) => cnt(tm, today, end));
+  const poP = MP.filter((p) => p.playoff);
+  const po = poP.length ? tot("po", (tm) => poP.reduce((s, p) => s + cnt(tm, p.start, p.end), 0)) : null;
+  const val = (tm, k) => k === "tm" ? (TEAM_NAMES[tm] || tm) : k === "rest" ? rest.v[tm] : k === "po" ? po.v[tm] : cols.find((c) => c.k === k).v[tm];
+  if (SC.sort !== "tm" && SC.sort !== "rest" && !(SC.sort === "po" && po) && !cols.some((c) => c.k === SC.sort)) SC.sort = "tm";
+  const rows = T.slice().sort((a, b) => { const x = val(a, SC.sort), y = val(b, SC.sort);
+    return SC.dir * (typeof x === "string" ? x.localeCompare(y) : x - y) || (TEAM_NAMES[a] || a).localeCompare(TEAM_NAMES[b] || b); });
+  const on = (k) => (SC.sort === k ? ` on${SC.dir > 0 ? " asc" : ""}` : "");
+  const cc = (c, i) => `sc-w${i % 2 ? " alt" : ""}${c.past ? " past" : ""}${c.now ? " today" : ""}${c.after ? " after" : ""}${i && ((c.p && c.p.playoff && !(cols[i - 1].p && cols[i - 1].p.playoff)) || (c.after && !cols[i - 1].after)) ? " wkb" : ""}`;
+  const tag = (c) => c.now ? "Now" : c.after ? "After" : c.p.playoff ? (c.p.label === "Semifinals" ? "Semis" : c.p.label) : "&nbsp;";
+  const wtip = (c) => `Week ${c.w[0]}: ${mdShort(c.w[1])} – ${mdShort(c.w[2])}` + (c.p ? ` · ${c.p.label}` : " · after the fantasy season") +
+    (c.w[2] > addDays(c.w[1], 7) ? ` (${Math.round((Date.parse(c.w[2]) - Date.parse(c.w[1])) / 864e5) + 1} days — All-Star break)` : "") + ". Click to sort by games this week.";
+  const hd = (x) => `<th class="sc-t grp${on(x.k)}" data-k="${x.k}" title="${esc(x.tip)}"><span class="sc-tag">&nbsp;</span><span class="sc-dn">${x.lbl}</span><span class="sc-dt">${x.sub}</span></th>`;
+  const totH = [hd({k: "rest", lbl: "Left", sub: `to ${end.slice(5).replace("-", "/")}`, tip: `Games from today to the end of your fantasy season (${mdShort(end)}). Click to sort.`})]
+    .concat(po ? [hd({k: "po", lbl: "Playoffs", sub: `${poP[0].start.slice(5).replace("-", "/")}–${poP[poP.length - 1].end.slice(5).replace("-", "/")}`, tip: `Games in your fantasy playoffs (${poP.map((p) => `${p.label} ${p.dates}`).join(", ")}). Click to sort.`})] : []);
+  $("sc-table").querySelector("thead").innerHTML = `<tr><th class="l${on("tm")}" data-k="tm">Team</th>` + totH.join("") +
+    cols.map((c, i) => `<th class="${cc(c, i)}${on(c.k)}" data-k="${c.k}" title="${esc(wtip(c))}"><span class="sc-tag">${tag(c)}</span>` +
+      `<span class="sc-dn">${c.w[0]}</span><span class="sc-dt">${c.w[1].slice(5).replace("-", "/")}</span></th>`).join("") + "</tr>" +
+    `<tr class="sc-tot"><th class="l"><span class="sc-full">Average per team</span><span class="sc-ab">Avg</span></th>` +
+    [rest].concat(po ? [po] : []).map((x) => `<th class="sc-t grp">${(T.reduce((s, tm) => s + x.v[tm], 0) / T.length).toFixed(1)}</th>`).join("") +
+    cols.map((c, i) => `<th class="${cc(c, i)}">${(T.reduce((s, tm) => s + c.v[tm], 0) / T.length).toFixed(1)}</th>`).join("") + "</tr>";
+  const ord = (p) => `${Math.round(p * 100)}th percentile`;
+  const cell = (x, tm, cls, tip) => `<td class="${cls}"${pctStyle(x.pr.get(x.v[tm]))} title="${esc(tip + ` — ${ord(x.pr.get(x.v[tm]))} of the 30 teams`)}"><span class="sc-pc">${x.v[tm]}</span></td>`;
+  $("sc-table").querySelector("tbody").innerHTML = rows.map((tm) => `<tr><td class="l sc-team">${teamLogo(tm)}<span class="name"><span class="sc-full">${esc(TEAM_NAMES[tm] || tm)}</span><span class="sc-ab">${esc(tm)}</span></span></td>` +
+    cell(rest, tm, "sc-t grp", `${TEAM_NAMES[tm]}: ${rest.v[tm]} games left in the fantasy season`) +
+    (po ? cell(po, tm, "sc-t grp", `${TEAM_NAMES[tm]}: ${po.v[tm]} games in your fantasy playoffs`) : "") +
+    cols.map((c, i) => cell(c, tm, cc(c, i), `${TEAM_NAMES[tm]}, week ${c.w[0]} (${mdShort(c.w[1])} – ${mdShort(c.w[2])}): ${c.v[tm]} games`)).join("") + "</tr>").join("");
+  $("sc-count").textContent = "";
+  $("sc-note").textContent = "Colours compare each team with the other 29 in the same week (or the same total): its percentile = teams with fewer games plus half the teams tied with it, out of 30. " +
+    "The 50th percentile is white; the further below, the deeper the red, the further above, the deeper the green — so a 3-game week is green when most teams play 2 and red when most play 4. " +
+    "Week 18 runs two weeks over the All-Star break and is compared only with itself. Weeks marked After come after your fantasy season ends and are not in Left. Click a heading to sort.";
+}
 function renderSchedule() {
+  const season = SC.view === "season";
+  $("sc-view").querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === SC.view));
+  $("sc-wkctl").hidden = $("sc-dayctl").hidden = $("sc-leg-w").hidden = season;
+  $("sc-leg-s").hidden = !season;
+  $("sc-table").classList.toggle("sc-season", season);
+  if (season) return renderSeasonSched();
   const W = META.weeks, today = todayET();
   if (SC.week == null || !W.some((w) => w[0] === SC.week)) {
     const cur = W.find((w) => w[1] <= today && today <= w[2]) || W.find((w) => w[2] >= today) || W[W.length - 1];
@@ -4813,6 +4876,13 @@ function renderSchedule() {
       : "Checking ESPN for schedule changes…");
 }
 function bindSchedule() {
+  $("sc-view").addEventListener("click", (e) => {
+    const b = e.target.closest(".chip[data-v]");
+    if (!b || b.dataset.v === SC.view) return;
+    SC.view = b.dataset.v; lsSet("fnba.v2.scview", SC.view);
+    SC.sort = "tm"; SC.dir = 1;
+    renderSchedule();
+  });
   $("sc-week").addEventListener("change", (e) => { SC.week = +e.target.value; SC.days.clear(); renderSchedule(); });
   $("sc-days").addEventListener("click", (e) => {
     const c = e.target.closest(".chip[data-d]");
