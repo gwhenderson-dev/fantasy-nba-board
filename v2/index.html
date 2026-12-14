@@ -507,7 +507,9 @@ per-game value = ROS FP/G × healthy MPG / MPG       (rest-of-season totals unch
 MPG          = (g × draft MPG + minutes in his last 5 games) / (g + 5)
                g = 2 if his last-5 MPG is above his draft MPG, else 10
 availability = (10 × draft availability + games played) / (10 + team games so far)
-after 5 games: + 0.5 FP/G (rookies keep improving in-season)</div>
+after 5 games: + 0.5 FP/G (rookies keep improving in-season)
+              + correction by games played: 5 g +1.44 · 10 g +1.17 · 15 g +1.15
+                · 20 g +1.18 · 30 g +1.41 · 40+ g +2.22 (linear between)</div>
     <p>Rest-of-season error: 5.85 FP/G with the veteran setting, 5.31 with one rookie setting for everyone, 4.78 with the
       faster-when-beating-it rule (better in 22 of 25 test checkpoints). Rookies outplaying their projection by 20%+ had been
       under-projected by about 3 FP/G. What did <em>not</em> work: dropping the draft-day line entirely after 5, 8, 10, 15, 20 or
@@ -518,7 +520,11 @@ after 5 games: + 0.5 FP/G (rookies keep improving in-season)</div>
       recent games counting more toward availability (15 of 25, not significant) all failed &mdash; and rookies running 20%+
       ahead of their projection on both rate and minutes were projected about right on the test seasons (24.5 vs 24.1 actual).
       What <em>did</em> show: rookies as a group finish above their projection, partly because the ones who struggle stop
-      playing, partly real growth; a flat +0.5 FP/G once he has 5 games cut the error from 4.78 to 4.63 (23 of 25). The ROS
+      playing, partly real growth; a flat +0.5 FP/G once he has 5 games cut the error from 4.78 to 4.63 (23 of 25). Even after it, rookies kept finishing
+      above their projection at every point of the season (by about 2 FP/G in 2021&ndash;26, 3 at the halfway mark), so the
+      correction by games played above adds the average miss of every past rookie (2012&ndash;26) at the same number of games:
+      predicting each season only from earlier ones, it cut the error from 4.67 to 4.43 (26 of 30 checkpoints). Matching each
+      rookie to the 30 most similar past rookies also passed (22 of 30) but did worse than the flat version. The ROS
       FP/G feeds:</p>
     <div class="formula">ROS points = ROS FP/G × availability × games left
            + injury boost (section 5)
@@ -850,6 +856,6 @@ past trades:
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="drawer" id="drawer" role="dialog" aria-modal="true"></div></div>
-<script src="app.js?v=8f6b40a7ac"></script>
+<script src="app.js?v=529d4c2e2d"></script>
 </body>
 </html>

@@ -4466,10 +4466,18 @@ function rosAt(p, T) {
     const geq = k / mpg0;
     bp = pbp.map((b, j) => (b * geq + cnt[j]) / (geq + gp));
   }
-  if (rook && R.rk_c && gp >= 5) {
-    // rookie_ros3.py: + rk_c FP/G (default scoring) once he has 5+ games, as a whole-line scale
+  if (rook && (R.rk_c || R.rk_lv) && gp >= 5) {
+    // rookie_ros3.py: + rk_c FP/G (default scoring) once he has 5+ games, plus rookie_ros4.py's
+    // flat correction by games played (rk_lv [[games, FP/G]], linear between), as a whole-line scale
     const W = META.league.w, base = STATS.reduce((a, s2, i) => a + sl[i] * (W[s2] || 0), 0);
-    if (base > 0) sl = sl.map((v) => v * (1 + R.rk_c / base));
+    const lv = R.rk_lv || [];
+    let add = 0;
+    if (lv.length && gp >= lv[0][0]) {
+      add = lv[lv.length - 1][1];
+      for (let i = 0; i + 1 < lv.length; i++) if (gp <= lv[i + 1][0]) {
+        add = lv[i][1] + (lv[i + 1][1] - lv[i][1]) * (gp - lv[i][0]) / (lv[i + 1][0] - lv[i][0]); break; }
+    }
+    if (base > 0) sl = sl.map((v) => v * (1 + ((R.rk_c || 0) + add) / base));
   }
   const sched = (META.sched[p.tm] || []).map((g) => g[0]);
   const before = sched.filter((d) => d < T).length, left = sched.filter((d) => d >= T).length;
