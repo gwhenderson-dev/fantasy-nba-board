@@ -462,6 +462,8 @@ availability: see &ldquo;Games played, reworked&rdquo; below</div>
     <div class="formula">each team game's weight = 0.5 ^ (team games ago / 10)
 availability = (10 × draft availability + weighted games played)
              / (10 + weighted team games)
+back from 5+ straight missed team games: each game of that finished spell
+  counts at 0.1 weight
 known opening absence (out at the start, e.g. surgery): once he has played,
   draft availability = the line BEFORE the absence was taken off,
   and only team games from his debut on count</div>
@@ -474,6 +476,12 @@ known opening absence (out at the start, e.g. surgery): once he has played,
       from his expected return (that beat counting every game, 19 of 25), and a player well under his projected FP/G is <em>not</em>
       trusted faster &mdash; players 5+ FP/G under their projection were projected about right (&minus;0.2 FP/G), and faster trust didn&rsquo;t
       help (15 of 25, not significant).</p>
+    <p><strong>Back from a long absence (Dec 2026).</strong> With recent games counting most, a player just back from a long
+      absence had his availability dragged down by the spell he had just finished: back from 20+ games out, he was projected for
+      40% of the rest and played 68%. Now, once he is back, each game of a finished run of 5+ straight missed games counts at a
+      tenth of its weight (the spell still counts a little: players who miss a long stretch do miss more later). Written down
+      before testing, tuned on 1999&ndash;2019, tested on 2021&ndash;26: the day after a return the error fell from 0.29 to 0.22
+      (14 of 15), and at fixed points through the season it improved too (19 of 25), so it doesn&rsquo;t run high later.</p>
     <p><strong>Traded players and the reason he was out (Dec 2026).</strong> A traded player&rsquo;s games are now counted on his
       <em>own</em> schedule: his old team&rsquo;s games until he left it (his last game or injury-report listing there), then his new
       team&rsquo;s. Before, only his new team&rsquo;s game dates were used, so most of his old-team games didn&rsquo;t count (Jalen
@@ -865,6 +873,6 @@ past trades:
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="drawer" id="drawer" role="dialog" aria-modal="true"></div></div>
-<script src="app.js?v=7e84c27a1a"></script>
+<script src="app.js?v=9b4ca2eacb"></script>
 </body>
 </html>

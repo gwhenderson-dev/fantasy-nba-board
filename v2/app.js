@@ -4499,7 +4499,17 @@ function rosAt(p, T) {
     // trade_sitters.py: absences that were not a real injury (config/absence_overrides.csv,
     // players.json ao [[from, to]]) leave the evidence; recency positions are kept
     const skip = (d) => (p.ao || []).some(([a, b]) => d >= a && d <= b);
-    td.forEach((d, i) => { if (skip(d)) return; const w = Math.pow(0.5, (td.length - 1 - i) / p.aH); den += w; if (pd.has(d)) num += w; });
+    // returners.py: once he is back, a finished run of av_sL+ straight missed team games counts at av_sf weight
+    const fin = new Array(td.length).fill(false);
+    if (R.av_sL) {
+      for (let j = 0; j < td.length;) {
+        if (pd.has(td[j])) { j++; continue; }
+        let e = j; while (e + 1 < td.length && !pd.has(td[e + 1])) e++;
+        if (e + 1 < td.length && e - j + 1 >= R.av_sL) for (let q = j; q <= e; q++) fin[q] = true;
+        j = e + 1;
+      }
+    }
+    td.forEach((d, i) => { if (skip(d)) return; const w = Math.pow(0.5, (td.length - 1 - i) / p.aH) * (fin[i] ? R.av_sf : 1); den += w; if (pd.has(d)) num += w; });
     av = Math.min(1, (av0 * h + num) / (h + den));
   }
   withX(sl, p.xr);
