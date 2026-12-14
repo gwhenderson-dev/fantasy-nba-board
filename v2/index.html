@@ -474,6 +474,15 @@ known opening absence (out at the start, e.g. surgery): once he has played,
       from his expected return (that beat counting every game, 19 of 25), and a player well under his projected FP/G is <em>not</em>
       trusted faster &mdash; players 5+ FP/G under their projection were projected about right (&minus;0.2 FP/G), and faster trust didn&rsquo;t
       help (15 of 25, not significant).</p>
+    <p><strong>Traded players and the reason he was out (Dec 2026).</strong> A traded player&rsquo;s games are now counted on his
+      <em>own</em> schedule: his old team&rsquo;s games until he left it (his last game or injury-report listing there), then his new
+      team&rsquo;s. Before, only his new team&rsquo;s game dates were used, so most of his old-team games didn&rsquo;t count (Jalen
+      Green: 23 of 24 played, had been read as 0.62 &rarr; now 0.82). Better in 57 of 78 checkpoints for players with two teams
+      (1999&ndash;2026). Does the <em>reason</em> for an absence matter? Tested on the official reports 2021&ndash;26: players who missed
+      games for an injury were projected right (bias 0.00); non-injury absences (personal reasons, suspensions, not with team, health
+      and safety) were also about right as they are, and leaving them out made it worse (personal-reason absences repeat: those
+      players played 64% of the rest against 74% projected). Absences that ended in a trade (a dispute listed as an injury) can&rsquo;t
+      be tested: 3 cases in 24 seasons. Discounting the first two games back from an absence in the minutes didn&rsquo;t help either.</p>
     <p><strong>Games he sits while healthy (Nov 2026).</strong> The MPG above averages over games he <em>played</em>, but Waivers,
       the streaming planner, My week and Live count a value for every game he isn&rsquo;t on the injury report for &mdash; so a player
       who keeps getting a coach&rsquo;s DNP was credited his full minutes every night. Tested (plan written first) on the official
@@ -841,6 +850,6 @@ past trades:
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="drawer" id="drawer" role="dialog" aria-modal="true"></div></div>
-<script src="app.js?v=6ba9db8980"></script>
+<script src="app.js?v=8f6b40a7ac"></script>
 </body>
 </html>

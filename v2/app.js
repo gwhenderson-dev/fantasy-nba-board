@@ -4480,7 +4480,11 @@ function rosAt(p, T) {
   if (p.aH) {
     // ros_rework.py: each team game weighted 0.5^(team games ago / H); a known opening
     // absence is undone only once he has played (before his debut: the docked prior)
-    let td = sched.filter((d) => d < T);
+    // absence_reason.py: a traded player's own team-by-team schedule (players.json tl =
+    // [[team, after, through], ...]): his old team's games, then the new team's
+    let td = p.tl ? p.tl.flatMap(([tm, lo, hi]) => (META.sched[tm] || []).map((g) => g[0])
+      .filter((d) => (lo == null || d > lo) && (hi == null || d <= hi))).sort() : sched;
+    td = td.filter((d) => d < T);
     if (p.af) { if (p.af < T) td = td.filter((d) => d >= p.af); else if (p.a0d != null) av0 = p.a0d; }
     const pd = new Set(rows.filter((r) => (r[C.min] || 0) > 0).map((r) => r[C.d]));
     let num = 0, den = 0;
