@@ -2047,13 +2047,35 @@ function bindWaivers() {
 const LOCK = {};                          // ET date -> {tip: ms|null, live: bool} | "pending"
 const TIPP = {};
 function tipPromise(d) { loadTip(d); return TIPP[d] || Promise.resolve(); }
+// FALLBACK (owner 12-14): ESPN's site scoreboard can refuse a network outright (403 "Access Denied",
+// seen 12-12..12-14), and then no tip time was known and today never locked. ESPN's FANTASY host still
+// answers: proTeamSchedules_wl lists every NBA game of the season with its start time (ms). Read once.
+let PTS = null;
+function proTips() {
+  if (PTS) return PTS;
+  const et = (ms) => new Intl.DateTimeFormat("en-CA", {timeZone: "America/New_York"}).format(new Date(ms));
+  PTS = fetch(`https://lm-api-reads.fantasy.espn.com/apis/v3/games/fba/seasons/${parseInt(META.season.slice(0, 4), 10) + 1}?view=proTeamSchedules_wl`)
+    .then((r) => (r.ok ? r.json() : null)).then((j) => {
+      const out = {};
+      for (const t of ((j && j.settings && j.settings.proTeams) || [])) {
+        for (const gs of Object.values(t.proGamesByScoringPeriod || {})) for (const g of gs) {
+          if (!g.date) continue;
+          const d = et(g.date);
+          if (!(d in out) || g.date < out[d]) out[d] = g.date;
+        }
+      }
+      return out;
+    }).catch(() => { PTS = null; return {}; });
+  return PTS;
+}
 function loadTip(d) {
   if (LOCK[d]) return;
   LOCK[d] = "pending";
-  TIPP[d] = espnSite("scoreboard", "dates=" + d.replace(/-/g, "")).then((sb) => {
+  TIPP[d] = espnSite("scoreboard", "dates=" + d.replace(/-/g, "")).then(async (sb) => {
     const ev = (sb && sb.events) || [];
-    const tips = ev.map((e) => Date.parse(e.date)).filter((t) => !isNaN(t));
-    LOCK[d] = {tip: tips.length ? Math.min(...tips) : null, live: ev.some((e) => ((e.status || {}).type || {}).state !== "pre"), ok: !!sb};
+    let tips = ev.map((e) => Date.parse(e.date)).filter((t) => !isNaN(t));
+    if (!sb) { const pt = (await proTips())[d]; tips = pt ? [pt] : []; }   // scoreboard refused -> fantasy schedule
+    LOCK[d] = {tip: tips.length ? Math.min(...tips) : null, live: ev.some((e) => ((e.status || {}).type || {}).state !== "pre"), ok: !!sb, src: sb ? "scoreboard" : "fantasy"};
     const t = LOCK[d].tip;
     if (t && t > Date.now()) setTimeout(() => {      // tip-off: moves now land on tomorrow's roster
       Object.keys(LGDATA).forEach((k) => delete LGDATA[k]);
