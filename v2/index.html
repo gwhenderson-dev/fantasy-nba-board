@@ -481,8 +481,14 @@ known opening absence (out at the start, e.g. surgery): once he has played,
       (1999&ndash;2026). Does the <em>reason</em> for an absence matter? Tested on the official reports 2021&ndash;26: players who missed
       games for an injury were projected right (bias 0.00); non-injury absences (personal reasons, suspensions, not with team, health
       and safety) were also about right as they are, and leaving them out made it worse (personal-reason absences repeat: those
-      players played 64% of the rest against 74% projected). Absences that ended in a trade (a dispute listed as an injury) can&rsquo;t
-      be tested: 3 cases in 24 seasons. Discounting the first two games back from an absence in the minutes didn&rsquo;t help either.</p>
+      players played 64% of the rest against 74% projected). But a player who sat because he <em>asked out</em> is
+      different, and the injury report doesn&rsquo;t say so (Dejounte Murray was listed with an ankle sprain). We read the news on
+      every player since 1999 who sat 5+ games right before changing teams (101 cases; the readers didn&rsquo;t see how anyone did
+      afterwards): the 8 who were traded after asking out (Butler, Harden, Iverson, Artest, Bogdanovi&#263;&hellip;) went on to
+      play 94% of their new team&rsquo;s games. Counting the sitting as missed games predicted 55%; leaving it out, 80% &mdash;
+      closer for all 8. So when a trade happens and the news says he asked out, those games go on a short list
+      (config/absence_overrides.csv, source given) and leave his games-played evidence. On it now: Dejounte Murray (Nov 12 &ndash;
+      Dec 9, trade request confirmed by the Pelicans). Discounting the first two games back from an absence in the minutes didn&rsquo;t help either.</p>
     <p><strong>Games he sits while healthy (Nov 2026).</strong> The MPG above averages over games he <em>played</em>, but Waivers,
       the streaming planner, My week and Live count a value for every game he isn&rsquo;t on the injury report for &mdash; so a player
       who keeps getting a coach&rsquo;s DNP was credited his full minutes every night. Tested (plan written first) on the official
@@ -856,6 +862,6 @@ past trades:
 </main>
 
 <div class="scrim" id="scrim" hidden><div class="drawer" id="drawer" role="dialog" aria-modal="true"></div></div>
-<script src="app.js?v=529d4c2e2d"></script>
+<script src="app.js?v=7e84c27a1a"></script>
 </body>
 </html>

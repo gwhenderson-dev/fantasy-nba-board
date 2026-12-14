@@ -4496,7 +4496,10 @@ function rosAt(p, T) {
     if (p.af) { if (p.af < T) td = td.filter((d) => d >= p.af); else if (p.a0d != null) av0 = p.a0d; }
     const pd = new Set(rows.filter((r) => (r[C.min] || 0) > 0).map((r) => r[C.d]));
     let num = 0, den = 0;
-    td.forEach((d, i) => { const w = Math.pow(0.5, (td.length - 1 - i) / p.aH); den += w; if (pd.has(d)) num += w; });
+    // trade_sitters.py: absences that were not a real injury (config/absence_overrides.csv,
+    // players.json ao [[from, to]]) leave the evidence; recency positions are kept
+    const skip = (d) => (p.ao || []).some(([a, b]) => d >= a && d <= b);
+    td.forEach((d, i) => { if (skip(d)) return; const w = Math.pow(0.5, (td.length - 1 - i) / p.aH); den += w; if (pd.has(d)) num += w; });
     av = Math.min(1, (av0 * h + num) / (h + den));
   }
   withX(sl, p.xr);
