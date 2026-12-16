@@ -1448,11 +1448,12 @@ function recapLineups(day) {
   if (x && !(x instanceof Promise) && !stale) return x.ok ? x : null;
   if (!x || stale) RCL[k] = fetch(espnBase() + L.id + "?view=mMatchupScore&view=mScoreboard&scoringPeriodId=" + espnPeriod(day), {cache: "no-store"})
     .then((r) => (r.ok ? r.json() : null)).then((j) => {
-      const out = {owner: {}, slot: {}, ok: false, at: Date.now()};
+      const out = {owner: {}, slot: {}, fp: {}, ok: false, at: Date.now()}, P = espnPeriod(day);
       ((j && j.schedule) || []).forEach((m) => ["home", "away"].forEach((s2) => {
         const sd = m[s2]; if (!sd || !sd.rosterForCurrentScoringPeriod) return;
         out.ok = true;
-        sd.rosterForCurrentScoringPeriod.entries.forEach((e) => { out.owner[e.playerId] = sd.teamId; out.slot[e.playerId] = e.lineupSlotId; });
+        sd.rosterForCurrentScoringPeriod.entries.forEach((e) => { out.owner[e.playerId] = sd.teamId; out.slot[e.playerId] = e.lineupSlotId;
+          const s = liveStat(e, P); if (statPlayed(s)) out.fp[e.playerId] = s.appliedTotal || 0; });
       }));
       RCL[k] = out;
       if (out.ok && !$("tab-recap").hidden && RC.day === day) renderRecap();
@@ -3473,19 +3474,35 @@ function wkLiveLine(p, x, today) {
   return {st, e, played, left, rest, fp: e && e.fp != null ? e.fp : 0, starter: e ? e.slot !== 12 && e.slot !== 13 : null,
     detail: WL.det[p.tm] || "", proj: (e && e.fp != null ? e.fp : 0) + rest};
 }
-function weekVsProj(p, ws, today) {
+// ESPN's points for every finished day of the matchup (owner 12-16: "Jamal scored 29, it says 22"): the build's
+// box scores can be a correction or a late game behind, ESPN's league feed is what the matchup score is made of.
+// One small request per day, kept until Refresh. True while any day is still loading.
+function weekFeeds(ws, we, today) {
+  const wait = [];
+  for (let d = ws; d <= we && d < today; d = addDays(d, 1))
+    if (!recapLineups(d) && RCL[L.id + "|" + d] instanceof Promise) wait.push(RCL[L.id + "|" + d]);
+  if (wait.length && !WK.fdP) WK.fdP = Promise.all(wait).then(() => { WK.fdP = null; if (!$("tab-week").hidden) renderWeek(); });
+  return wait.length > 0;
+}
+function weekVsProj(p, ws, today, we = "9999-12-31") {
   if (!GAMES || !p) return null;
   const C = GAMES.C, at = rosAtC(p, ws);
   const fpd = fpgUnder(META.league, at.sl, at.bp) || at.fp, scale = fpd > 0 ? at.fp / fpd : 1;
-  const gs = (GAMES.byP[p.id] || []).filter((r) => r[C.d] >= ws && r[C.d] < today);
-  let act = 0, exp = 0, n = gs.length;
-  gs.forEach((r) => {
-    act += fpgRow(r);
-    exp += at.fp + mAdj(p, (META.sched[p.tm] || []).find((x) => x[0] === r[C.d]), scale).adj;
+  // his points per finished day: ESPN's own when he was on a roster that day, else the box score
+  const got = {};
+  (GAMES.byP[p.id] || []).forEach((r) => { if (r[C.d] >= ws && r[C.d] <= we && r[C.d] < today) got[r[C.d]] = fpgRow(r); });
+  for (let d = ws; d <= we && d < today; d = addDays(d, 1)) {
+    const F = RCL[L.id + "|" + d];
+    if (F && F.ok && F.fp[p.id] != null) got[d] = F.fp[p.id];
+  }
+  let act = 0, exp = 0, n = 0;
+  Object.keys(got).forEach((d) => {
+    act += got[d]; n++;
+    exp += at.fp + mAdj(p, (META.sched[p.tm] || []).find((x) => x[0] === d), scale).adj;
   });
   // tonight's game once it's final (ESPN's points; the morning build adds the box score)
   const e = WL.day === today && WL.ent[p.id];
-  if (e && e.fp != null && wkGame(p, today) === "post" && today >= ws && !gs.some((r) => r[C.d] === today)) {
+  if (e && (e.min > 0 || (e.fp || 0) !== 0) && wkGame(p, today) === "post" && today >= ws && today <= we) {
     const g = (META.sched[p.tm] || []).find((x) => x[0] === today);
     if (g) { act += e.fp; exp += at.fp + mAdj(p, g, scale).adj; n++; }
   }
@@ -3786,6 +3803,7 @@ function renderWeek() {
   const gridKey = document.querySelector("#tab-week > .legend");
   if (gridKey) gridKey.hidden = false;
   const TW = Object.fromEntries(lg.teams.map((t) => [t.id, teamWeek(lg, t.id, days, wk, SLOTS, today)]));
+  const fdWait = weekFeeds(ws, we, today);
   const liveOf = (tid) => { const m = (WK.mm || []).find((x) => x.matchupPeriodId === wk && x.home && x.away && (x.home.teamId === tid || x.away.teamId === tid));
     if (!m) return 0; const sd = m.home.teamId === tid ? m.home : m.away; return (sd.totalPointsLive != null ? sd.totalPointsLive : sd.totalPoints) || 0; };
   Object.entries(TW).forEach(([tid, T]) => { T.final = liveOf(+tid) + T.rem; });
@@ -3882,7 +3900,7 @@ function renderWeek() {
       (x.st && x.slot != null || big ? `<span class="slt">${x.st && x.slot != null ? ESPN_SLOT[x.slot] + (big ? " " : "") : ""}` +
         (big ? `<b class="wk-m ${adj > 0 ? "up" : "dn"}">${adj > 0 ? "▲" : "▼"}${Math.abs(adj).toFixed(1)}</b>` : "") + "</span>" : "") + "</td>";
   };
-  const VP = new Map(rows.map((r) => [r, ws <= today ? weekVsProj(r.p, ws, today) : null]));
+  const VP = new Map(rows.map((r) => [r, ws <= today && !fdWait ? weekVsProj(r.p, ws, today, we) : null]));
   const nPicks = T.ps.reduce((a, r) => a + r.days.filter((x) => x.pick != null && !x.lock && x.d >= today).length + (r.manual ? 1 : 0), 0);
   return `<div class="controls" style="align-items:center;margin-top:1.2rem"><h2 style="margin:0"><span class="${tid === mt ? "tn-mine" : ""}">${esc(tname)}</span>${tid === mt ? ' <span class="tag rk">YOU</span>' : ""} &mdash; ${esc(PER.label)}</h2>` +
     `<span class="count" style="margin-left:0">${over ? "final " + fx(T.final, 0) : "projected " + fx(T.final, 0)}</span>` +
@@ -3905,7 +3923,7 @@ function renderWeek() {
       `${r.dropped ? ' <span class="tag mv" title="Dropped after today\'s first tip-off: today\'s lineup was already locked, so his game today still counts for you; nothing after today does">dropped · today only</span>' : r.added ? ' <span class="tag mv" title="Added after today\'s first tip-off: pickups made after the lock start tomorrow">added · from tomorrow</span>' : ""}${r.ret ? " back " + r.ret.slice(5) : ""}${r.manual ? ` · <span title="${esc(r.plays ? "You ticked his Plays box for this week, so he counts even though the page had him out" : "You unticked his Plays box for this week, so none of his games count")}. Saved in this browser; Reset lineup choices undoes it.">set by you</span>` : ""}</span></td>` +
       T.days.map((D, i) => cell(r, D, i).replace('<td class="dg', `<td class="dg${i % 2 ? " alt" : ""}`)).join("") +
       `<td class="grp">${r.games} / ${r.starts}</td>` + (() => { const v = VP.get(r);
-        if (!v) return '<td class="dim"></td>';
+        if (!v) return `<td class="dim">${fdWait ? "&hellip;" : ""}</td>`;
         const d = v.act - v.exp;
         return `<td class="wkvp" title="${esc(`${v.n} game${v.n > 1 ? "s" : ""} played this week: he scored ${fx(v.act)} fantasy points; at the start of the week we expected ${fx(v.exp)} from those games (${fx(v.pg)} per game, adjusted for each opponent). ${d >= 0 ? "He's " + fx(d) + " ahead" : "He's " + fx(-d) + " behind"}.`)}">` +
           `<b class="${d >= 0 ? "pos-up" : "pos-dn"}">${d >= 0 ? "+" : "−"}${fx(Math.abs(d), 0)}</b>` +
@@ -4998,6 +5016,8 @@ function liveFPMap(j, P) {
   }));
   return m;
 }
+// did he play? ESPN gives a player who sat out a line too: 0 points, no stats
+const statPlayed = (s) => !!s && (((s.stats || {})[40] || 0) > 0 || (s.appliedTotal || 0) !== 0);
 function liveStat(e, P) {
   const pl = ((e.playerPoolEntry || {}).player) || {};
   return (pl.stats || []).find((s) => s.scoringPeriodId === P && s.statSourceId === 0 && s.statSplitTypeId === 5) || null;
@@ -5553,6 +5573,7 @@ function reloadData() {
     Object.keys(LGDATA).forEach((k) => delete LGDATA[k]);
     Object.keys(LGRES).forEach((k) => delete LGRES[k]);
     Object.keys(LOCK).forEach((k) => delete LOCK[k]);
+    Object.keys(RCL).forEach((k) => delete RCL[k]);     // each day's lineups and points
     WL.at = 0;                                          // My week: re-read tonight's lineups and game states
     Object.keys(TIPP).forEach((k) => delete TIPP[k]);
     SP.pick = null; SP.key = null;                     // drop candidates re-picked from the new roster
